@@ -1,0 +1,290 @@
+<ContentControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                x:Name="ChatBubbleRoot"
+                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                Focusable="False"
+                TextOptions.TextFormattingMode="Ideal"
+                TextOptions.TextRenderingMode="ClearType"
+                RenderOptions.ClearTypeHint="Enabled">
+  <ContentControl.Resources>
+    <Style x:Key="PixelButton" TargetType="{x:Type Button}">
+      <Setter Property="Foreground" Value="#152033"/>
+      <Setter Property="Background" Value="#FFE3A3"/>
+      <Setter Property="BorderBrush" Value="#071021"/>
+      <Setter Property="BorderThickness" Value="2"/>
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Padding" Value="14,7"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type Button}">
+            <Grid>
+              <Border Background="#050A14" Margin="4,4,0,0"/>
+              <Border x:Name="Face" Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
+                      Padding="{TemplateBinding Padding}" Margin="0,0,4,4">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  RecognizesAccessKey="True"/>
+              </Border>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Face" Property="Background" Value="#FFF0C8"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Face" Property="Margin" Value="4,4,0,0"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Face" Property="Opacity" Value="0.45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="GhostButton" TargetType="{x:Type Button}" BasedOn="{StaticResource PixelButton}">
+      <Setter Property="Background" Value="#223558"/>
+      <Setter Property="Foreground" Value="#FFF2D8"/>
+      <Setter Property="FontWeight" Value="Normal"/>
+    </Style>
+    <Style x:Key="SmallGhostButton" TargetType="{x:Type Button}" BasedOn="{StaticResource GhostButton}">
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Padding" Value="10,4"/>
+      <Setter Property="Height" Value="30"/>
+    </Style>
+    <Style x:Key="FloatButton" TargetType="Button">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="#E1EDFF"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="MinWidth" Value="26"/>
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="Padding" Value="5,0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Plate" Background="{TemplateBinding Background}" CornerRadius="10"
+                    Padding="{TemplateBinding Padding}">
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Plate" Property="Opacity" Value="0.78"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Plate" Property="Opacity" Value="0.6"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Plate" Property="Opacity" Value="0.46"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="{x:Type ToolTip}">
+      <Setter Property="Background" Value="#0A1425"/>
+      <Setter Property="Foreground" Value="#FFF2D8"/>
+      <Setter Property="BorderBrush" Value="#F6E3B8"/>
+      <Setter Property="BorderThickness" Value="2"/>
+      <Setter Property="Padding" Value="8,4"/>
+      <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+    </Style>
+  </ContentControl.Resources>
+
+  <Grid x:Name="ChatBubbleCanvas">
+    <!-- a hard pixel shadow behind the bubble -->
+    <Border x:Name="HistoryShadow" Visibility="Collapsed" Background="#03070D" Margin="14,12,2,24" Opacity="0.62"/>
+
+    <Border x:Name="ChatBubbleBody" Visibility="Collapsed" Margin="8,6,8,26"
+            Background="#101D35" BorderBrush="#F6E3B8" BorderThickness="3">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="66"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition x:Name="ComposerSpace" Height="64"/>
+        </Grid.RowDefinitions>
+
+        <!-- bubble header -->
+        <Grid Grid.Row="0" Background="#1A2C51">
+          <Grid Margin="14,8,12,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Width="50" Height="50" BorderBrush="#F6E3B8" BorderThickness="2"
+                    Background="#223558" ClipToBounds="True" VerticalAlignment="Center">
+              <Image x:Name="ChatAvatarImage" Width="44" Height="44" Stretch="Uniform" Margin="1"/>
+            </Border>
+
+            <TextBlock x:Name="ChatTitle" Grid.Column="1" Text="大肥鱼" FontSize="25" FontWeight="Bold"
+                       Foreground="#FFD98A" Margin="12,0,10,0" VerticalAlignment="Center"/>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"
+                        Margin="0,0,18,0">
+              <Button x:Name="ChatSettingsButton" Content="设置" Style="{StaticResource SmallGhostButton}"
+                      Margin="0,0,8,0" AutomationProperties.AutomationId="ChatSettingsButton"
+                      ToolTip="切换 DSH / API，查看陪伴记忆和人设"/>
+            </StackPanel>
+          </Grid>
+          <Grid VerticalAlignment="Bottom" Height="4">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="5*"/>
+              <ColumnDefinition Width="3*"/>
+              <ColumnDefinition Width="2*"/>
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Background="#FFB7C7"/>
+            <Border Grid.Column="1" Background="#FFD36E"/>
+            <Border Grid.Column="2" Background="#7EE0B8"/>
+          </Grid>
+        </Grid>
+
+        <!-- transcript -->
+        <Grid Grid.Row="1" Margin="10,8,10,0">
+          <Border Background="#0B1629" BorderBrush="#2A4069" BorderThickness="2"/>
+          <ScrollViewer x:Name="ChatScroll" VerticalScrollBarVisibility="Hidden"
+                        HorizontalScrollBarVisibility="Disabled" Background="Transparent"
+                        PanningMode="VerticalOnly">
+            <StackPanel x:Name="ChatMessagesPanel" Margin="14,12,14,12">
+              <StackPanel x:Name="ChatTypingBubble" Orientation="Horizontal" Visibility="Collapsed"
+                          Margin="0,8,0,10">
+                <Border Width="38" Height="38" Background="#223558" BorderBrush="#F6E3B8"
+                        BorderThickness="2" VerticalAlignment="Top" ClipToBounds="True">
+                  <Image x:Name="ChatTypingAvatar" Width="32" Height="32" Stretch="Uniform" Margin="1"/>
+                </Border>
+                <Border Background="#FFF2D8" BorderBrush="#071021" BorderThickness="2" Padding="14,9"
+                        Margin="10,2,0,0" VerticalAlignment="Top">
+                  <StackPanel Orientation="Horizontal">
+                    <Rectangle Width="8" Height="8" Fill="#FF9FB2" Margin="0,0,7,0" VerticalAlignment="Center">
+                      <Rectangle.RenderTransform><TranslateTransform/></Rectangle.RenderTransform>
+                      <Rectangle.Triggers>
+                        <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                          <BeginStoryboard>
+                            <Storyboard RepeatBehavior="Forever">
+                              <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                                               From="0" To="-6" Duration="0:0:0.32" AutoReverse="True" BeginTime="0:0:0"/>
+                            </Storyboard>
+                          </BeginStoryboard>
+                        </EventTrigger>
+                      </Rectangle.Triggers>
+                    </Rectangle>
+                    <Rectangle Width="8" Height="8" Fill="#FFD36E" Margin="0,0,7,0" VerticalAlignment="Center">
+                      <Rectangle.RenderTransform><TranslateTransform/></Rectangle.RenderTransform>
+                      <Rectangle.Triggers>
+                        <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                          <BeginStoryboard>
+                            <Storyboard RepeatBehavior="Forever">
+                              <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                                               From="0" To="-6" Duration="0:0:0.32" AutoReverse="True" BeginTime="0:0:0.16"/>
+                            </Storyboard>
+                          </BeginStoryboard>
+                        </EventTrigger>
+                      </Rectangle.Triggers>
+                    </Rectangle>
+                    <Rectangle Width="8" Height="8" Fill="#7EE0B8" VerticalAlignment="Center">
+                      <Rectangle.RenderTransform><TranslateTransform/></Rectangle.RenderTransform>
+                      <Rectangle.Triggers>
+                        <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                          <BeginStoryboard>
+                            <Storyboard RepeatBehavior="Forever">
+                              <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                                               From="0" To="-6" Duration="0:0:0.32" AutoReverse="True" BeginTime="0:0:0.32"/>
+                            </Storyboard>
+                          </BeginStoryboard>
+                        </EventTrigger>
+                      </Rectangle.Triggers>
+                    </Rectangle>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+
+      </Grid>
+    </Border>
+
+    <!-- The same editor stays mounted when switching between speech and history. -->
+    <StackPanel x:Name="FloatStack" VerticalAlignment="Bottom" Margin="4">
+      <ScrollViewer x:Name="FloatScroll" MaxHeight="236" VerticalScrollBarVisibility="Hidden"
+                    HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
+        <StackPanel x:Name="FloatReplies"/>
+      </ScrollViewer>
+      <Border x:Name="FloatThinking" Visibility="Collapsed" Background="#FFF3DB"
+              BorderBrush="#233654" BorderThickness="2" CornerRadius="14" Padding="13,5" Margin="2,0,2,6"
+              HorizontalAlignment="Left">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock FontSize="13" Foreground="#29395A" Text="想一想"/>
+          <TextBlock Foreground="#C05E79" Text="  • • •" FontWeight="Bold">
+            <TextBlock.Triggers>
+              <EventTrigger RoutedEvent="Loaded">
+                <BeginStoryboard><Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                  <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0.25" To="1" Duration="0:0:0.6"/>
+                </Storyboard></BeginStoryboard>
+              </EventTrigger>
+            </TextBlock.Triggers>
+          </TextBlock>
+        </StackPanel>
+      </Border>
+      <Border x:Name="ChatComposer" Background="#F9172846" BorderThickness="2" BorderBrush="#FFDE9F"
+              CornerRadius="17" Padding="5,5,6,5">
+        <StackPanel>
+          <WrapPanel x:Name="FileStrip" Orientation="Horizontal"/>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Button x:Name="AttachButton" Content="＋" Style="{StaticResource FloatButton}" FontSize="19"
+                    Foreground="#AEE8DF" ToolTip="添加文本附件，或把文件拖到这里"/>
+            <Grid Grid.Column="1" Margin="4,0,6,0">
+              <TextBox x:Name="ChatInput" MaxLength="4000" MinHeight="30" MaxHeight="76" AcceptsReturn="True"
+                       TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent"
+                       VerticalContentAlignment="Center" Foreground="#FFFAEA" CaretBrush="#FFB7C7" SelectionBrush="#FFB7C7"
+                       FontSize="15" Padding="0,3" SpellCheck.IsEnabled="False" AutomationProperties.AutomationId="ChatInput"/>
+              <TextBlock x:Name="ChatPlaceholder" Text="和大肥鱼说说话…" Foreground="#ADC1E0" FontSize="14"
+                         Margin="2,0,0,0" IsHitTestVisible="False" VerticalAlignment="Center"/>
+            </Grid>
+            <Button x:Name="HistoryToggle" Grid.Column="2" Content="记录" Style="{StaticResource FloatButton}"
+                    Foreground="#B5C9E9" ToolTip="展开本次聊天记录和设置"/>
+            <Button x:Name="ChatSendButton" Grid.Column="3" Content="发送" Style="{StaticResource FloatButton}"
+                    Width="48" Background="#FFD36E" Foreground="#102441" FontWeight="Bold" Margin="4,0,2,0"
+                    ToolTip="发送（Enter）" AutomationProperties.AutomationId="ChatSendButton"/>
+            <Button x:Name="ChatCloseButton" Grid.Column="4" Content="×" FontSize="18" Style="{StaticResource FloatButton}"
+                    AutomationProperties.AutomationId="ChatCloseButton" ToolTip="收起（Esc）"/>
+          </Grid>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+
+    <Canvas x:Name="ChatTail" Visibility="Collapsed" Width="64" Height="34"
+            HorizontalAlignment="Center" VerticalAlignment="Bottom"
+            IsHitTestVisible="False">
+      <Polygon Points="0,0 64,0 22,34" Fill="#03070D"/>
+      <Polygon Points="3,0 61,0 22,29" Fill="#F6E3B8"/>
+      <Polygon Points="8,0 56,0 22,22" Fill="#101D35"/>
+    </Canvas>
+
+    <Border x:Name="ChatResizeGrip" Visibility="Collapsed" Width="18" Height="18"
+            HorizontalAlignment="Right" VerticalAlignment="Top"
+            Margin="0,9,12,0" Background="#1A2C51" Cursor="SizeNESW"
+            AutomationProperties.AutomationId="ChatResizeGrip"
+            ToolTip="拖动调整气泡大小；双击恢复默认大小">
+      <Canvas Width="18" Height="18" IsHitTestVisible="False">
+        <Rectangle Width="6" Height="2" Fill="#F6E3B8" Opacity="0.65" Canvas.Left="9" Canvas.Top="3"/>
+        <Rectangle Width="2" Height="6" Fill="#F6E3B8" Opacity="0.65" Canvas.Left="3" Canvas.Top="9"/>
+      </Canvas>
+    </Border>
+
+    <Canvas x:Name="ChatFxCanvas" IsHitTestVisible="False" ClipToBounds="True"/>
+  </Grid>
+</ContentControl>

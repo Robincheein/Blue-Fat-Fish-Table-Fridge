@@ -1,9 +1,6 @@
 ﻿param(
     [double]$Scale = 0.75,
-    [ValidateSet('', 'whale', 'claude', 'codex', 'kimi', 'minimax')][string]$PreviewSkin = '',
-    [string]$PreviewAction = 'idle',
-    [int]$PreviewSeconds = 0,
-    [string]$PreviewCapture = ''
+    [switch]$OpenChat
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,6 +14,7 @@ $root = $PSScriptRoot
 $assetRoot = Join-Path $root 'assets'
 . (Join-Path $root 'portrait-motion.ps1')
 . (Join-Path $root 'portrait-actions.ps1')
+. (Join-Path $root 'chat.ps1')
 $timingsPath = Join-Path $assetRoot 'timings.json'
 $errorLog = Join-Path $root 'pet-error.log'
 $statePath = Join-Path $root 'pet-state.json'
@@ -29,11 +27,15 @@ $staticH = [math]::Round(288 * $Scale * 0.85)
 #   Codex 娘  -> ChatGPT 桌面版
 # 命令和 ChatGPT 都会自动探测；$launchDir 不存在时回退到用户主目录。
 # 如需强制指定 ChatGPT 的 AUMID，把 $chatgptAppId 填上即可（留空自动探测）。
-$launchDir = 'E:\desktop\CODE'
+if ($env:DAFEIYU_INSTALL_DIR -and (Test-Path -LiteralPath $env:DAFEIYU_INSTALL_DIR)) {
+    $launchDir = $env:DAFEIYU_INSTALL_DIR
+} else {
+    $launchDir = $root
+}
 $chatgptAppId = ''
 
 # --------------------------------------------------------------- agent status
-# DSH：会话投影里的 workingActivity.phase
+# DSH：新旧会话投影兼容
 # Claude Code：hooks 写的本地状态文件
 $dshHome = $env:DSH_HOME
 if (-not $dshHome) { $dshHome = Join-Path $env:USERPROFILE '.dsh' }
@@ -92,7 +94,7 @@ if (Test-Path -LiteralPath $statePath) {
     } catch { }
 }
 
-if ($PreviewSkin) { $initialSkin = $PreviewSkin }
+
 $script:skin = $initialSkin
 $meta0 = $SKINS[$initialSkin]
 
@@ -119,12 +121,21 @@ try {
 
     $grid = New-Object System.Windows.Controls.Grid
     $win.Content = $grid
+    $script:petRootGrid = $grid
+
+    $petLayer = New-Object System.Windows.Controls.Grid
+    $petLayer.Width = $meta0.W
+    $petLayer.Height = $meta0.H
+    $petLayer.HorizontalAlignment = [System.Windows.HorizontalAlignment]::Left
+    $petLayer.VerticalAlignment = [System.Windows.VerticalAlignment]::Top
+    $script:petLayer = $petLayer
+    [void]$grid.Children.Add($petLayer)
 
     $img = New-Object System.Windows.Controls.Image
     $img.Stretch = [System.Windows.Media.Stretch]::Fill
     $img.HorizontalAlignment = [System.Windows.HorizontalAlignment]::Center
     $img.VerticalAlignment = [System.Windows.VerticalAlignment]::Bottom
-    [void]$grid.Children.Add($img)
+    [void]$petLayer.Children.Add($img)
 
     $thoughtImg = New-Object System.Windows.Controls.Image
     $thoughtImg.Stretch = [System.Windows.Media.Stretch]::Fill
@@ -133,7 +144,7 @@ try {
     $thoughtImg.IsHitTestVisible = $false
     $thoughtImg.Visibility = [System.Windows.Visibility]::Collapsed
     [System.Windows.Media.RenderOptions]::SetBitmapScalingMode($thoughtImg, [System.Windows.Media.BitmapScalingMode]::NearestNeighbor)
-    [void]$grid.Children.Add($thoughtImg)
+    [void]$petLayer.Children.Add($thoughtImg)
 
     $codeImg = New-Object System.Windows.Controls.Image
     $codeImg.Stretch = [System.Windows.Media.Stretch]::Fill
@@ -142,7 +153,7 @@ try {
     $codeImg.IsHitTestVisible = $false
     $codeImg.Visibility = [System.Windows.Visibility]::Collapsed
     [System.Windows.Media.RenderOptions]::SetBitmapScalingMode($codeImg, [System.Windows.Media.BitmapScalingMode]::NearestNeighbor)
-    [void]$grid.Children.Add($codeImg)
+    [void]$petLayer.Children.Add($codeImg)
 
     $script:bob = New-Object System.Windows.Media.TranslateTransform(0, 0)
     $img.RenderTransform = $script:bob
@@ -163,14 +174,16 @@ try {
 
     $statusPopup = New-Object System.Windows.Controls.Primitives.Popup
     $statusPopup.Child = $statusBorder
-    $statusPopup.PlacementTarget = $win
+    $statusPopup.PlacementTarget = $petLayer
     $statusPopup.Placement = [System.Windows.Controls.Primitives.PlacementMode]::Top
-    $statusPopup.VerticalOffset = -10
+    $statusPopup.VerticalOffset = -4
     $statusPopup.HorizontalOffset = 60
     $statusPopup.AllowsTransparency = $true
     $statusPopup.StaysOpen = $true
     $statusPopup.IsHitTestVisible = $false
     $statusPopup.PopupAnimation = [System.Windows.Controls.Primitives.PopupAnimation]::None
+
+    . (Join-Path $root 'edge.ps1')
 
     function Clamp-ToScreen {
         $work = [System.Windows.SystemParameters]::WorkArea
@@ -192,18 +205,36 @@ try {
     Clamp-ToScreen
 
     function Save-PetState {
-        if ($PreviewSkin) { return }
         try {
+            $meta = $SKINS[$script:skin]
+            $baseLeft = $win.Left + $petLayer.Margin.Left
+            $baseTop = $win.Top + $petLayer.Margin.Top
             $obj = [ordered]@{
-                Left = [math]::Round($win.Left, 1)
-                Top  = [math]::Round($win.Top, 1)
+                Left = [math]::Round($baseLeft, 1)
+                Top  = [math]::Round($baseTop, 1)
                 Skin = $script:skin
+                Docked = $script:edgeDocked -and $script:edgeTurn -ne 'out'
+                DockSide = $script:edgeSide
             }
             $obj | ConvertTo-Json | Set-Content -LiteralPath $statePath -Encoding UTF8
         } catch { }
     }
 
+    function Get-PetBaseRect {
+        $meta = $SKINS[$script:skin]
+        return [pscustomobject]@{
+            Left   = [double]($win.Left + $petLayer.Margin.Left)
+            Top    = [double]($win.Top + $petLayer.Margin.Top)
+            Width  = [double]$meta.W
+            Height = [double]$meta.H
+        }
+    }
+
     function Reset-Position {
+        Exit-EdgeDock
+        if ($script:chatBubbleOpen) {
+            try { Hide-ChatBubble } catch { }
+        }
         $work = [System.Windows.SystemParameters]::WorkArea
         $win.Left = $work.Right - $win.Width - 70
         $win.Top = $work.Bottom - $win.Height - 4
@@ -418,7 +449,7 @@ try {
 
         if ($meta.Kind -eq 'anim') {
             $entries = $timings.$key
-            if ($null -eq $entries) { $entries = $timings.'idle' }
+            if ($null -eq $entries) { $key = 'idle'; $entries = $timings.'idle' }
             foreach ($f in $entries) {
                 $path = Join-Path (Join-Path $assetRoot $key) $f.file
                 [void]$list.Add([pscustomobject]@{ Img = (Load-Bitmap $path); Dur = [int]$f.dur })
@@ -458,6 +489,10 @@ try {
     function Apply-Skin {
         param([string]$key, [bool]$resize = $true)
 
+        if ($script:chatBubbleOpen) {
+            try { Hide-ChatBubble } catch { }
+        }
+        if ($resize) { Exit-EdgeDock }
         if (-not $SKINS.ContainsKey($key)) { $key = 'whale' }
         $meta = $SKINS[$key]
 
@@ -479,6 +514,8 @@ try {
         $thoughtImg.Visibility = [System.Windows.Visibility]::Collapsed
         $codeImg.Visibility = [System.Windows.Visibility]::Collapsed
         $script:overlayKind = ''
+        $petLayer.Width = $meta.W
+        $petLayer.Height = $meta.H
         $img.Width = $meta.W
         $img.Height = $meta.ImgH
         $script:bob.Y = 0
@@ -513,6 +550,7 @@ try {
     }
 
     function Wake-Pet {
+        Exit-EdgeDock
         $script:manualSleep = $false
         $script:lastInput = $script:sw.ElapsedMilliseconds
         if ($script:animKey -in @('sleeping','doze','eyes-closed')) {
@@ -522,6 +560,10 @@ try {
 
     function Update-Animation {
         $now = $script:sw.ElapsedMilliseconds
+        if ($script:edgeDocked) {
+            Update-EdgeDock $now
+            if ($script:edgeTurn) { return }
+        }
 
         if ($SKINS[$script:skin].Kind -eq 'static') {
             # Integer offsets preserve crisp source pixels. No rotation/resampling.
@@ -552,6 +594,7 @@ try {
 
         $now = $script:sw.ElapsedMilliseconds
 
+        if ($script:edgeDocked -or $script:chatBusy -or $script:dragging) { return }
         if ($SKINS[$script:skin].Kind -eq 'anim' -and
             $script:agentState -eq 'idle' -and
             $script:animKey -eq 'idle' -and $script:loop -and $now -ge $script:nextVariation) {
@@ -588,7 +631,7 @@ try {
             return
         }
 
-        if ($localX -lt ($win.Width * 0.5)) {
+        if ($localX -lt ($SKINS[$script:skin].W * 0.5)) {
             Set-Animation 'poke-left' $false 'idle'
         } else {
             Set-Animation 'poke-right' $false 'idle'
@@ -668,39 +711,7 @@ try {
         $script:overlayDeadline = $now + $d
     }
 
-    function Get-DshStatus {
-        if (-not (Test-Path -LiteralPath $dshCacheDir)) { return $null }
-
-        try {
-            $file = Get-ChildItem -LiteralPath $dshCacheDir -File -ErrorAction SilentlyContinue |
-                Sort-Object LastWriteTime -Descending |
-                Select-Object -First 1
-            if ($null -eq $file) { return $null }
-            if (((Get-Date) - $file.LastWriteTime).TotalMinutes -gt 10) { return $null }
-
-            $j = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
-            $activity = $j.record.rows.workingActivity.val
-            $activeQuestions = $j.record.rows.userQuestions.val.questions.active
-            $waitingReason = [string]$activity.tracker.waitingReason
-            if ((@($activeQuestions).Count -gt 0) -or $waitingReason) {
-                return @{ state = 'waiting'; ts = [double]$activity.updatedAt; source = 'dsh'; tool = ''; file = '' }
-            }
-            $phase = [string]$activity.tracker.phase
-            $state = 'idle'
-            if ($phase -eq 'thinking' -or $phase -eq 'waiting') { $state = 'thinking' }
-            elseif ($phase -eq 'tool') { $state = 'working' }
-            $toolText = ''
-            $tools = $activity.tracker.activeTools
-            if ($null -ne $tools) {
-                foreach ($t in $tools) {
-                    $toolText += ' ' + [string]$t.name + ' ' + [string]$t.detail
-                }
-            }
-            return @{ state = $state; ts = [double]$activity.updatedAt; source = 'dsh'; tool = $toolText; file = '' }
-        } catch {
-            return $null
-        }
-    }
+    . (Join-Path $root 'dsh-status.ps1')
 
     function Get-ClaudeStatus {
         if (-not (Test-Path -LiteralPath $claudeStatusPath)) { return $null }
@@ -734,13 +745,7 @@ try {
     }
 
     function Update-AgentStatus {
-        if ($script:manualSleep -or $PreviewSkin) { return }
-        if ($script:previewUntil -gt $script:sw.ElapsedMilliseconds) { return }
-        if ($script:previewUntil -gt 0) {
-            $script:previewUntil = 0
-            Set-Animation 'idle' $true
-            $script:agentState = 'preview-ended'
-        }
+        if ($script:manualSleep -or $script:edgeDocked -or $script:dragging -or $script:chatBusy) { return }
         $now = $script:sw.ElapsedMilliseconds
         if (($now - $script:lastStatusAt) -lt 800) { return }
         $script:lastStatusAt = $now
@@ -748,7 +753,10 @@ try {
         $best = $null
         foreach ($s in @((Get-DshStatus), (Get-ClaudeStatus))) {
             if ($null -eq $s) { continue }
-            if ($null -eq $best -or $s.ts -gt $best.ts) { $best = $s }
+            $active = $s.state -in @('thinking','working','waiting')
+            $previousActive = $best.state -in @('thinking','working','waiting')
+            if (-not $best -or ($active -and -not $previousActive) -or
+                ($active -eq $previousActive -and $s.ts -gt $best.ts)) { $best = $s }
         }
 
         $state = 'idle'
@@ -764,7 +772,7 @@ try {
 
         $previous = $script:agentState
 
-        if ($previous -eq 'done' -and $now -lt $script:doneUntil) {
+        if ($previous -eq 'done' -and $state -in @('idle','done') -and $now -lt $script:doneUntil) {
             $state = 'done'
         }
 
@@ -776,6 +784,10 @@ try {
             $state = 'done'
         }
 
+        if ($state -in @('thinking','working','waiting')) {
+            $script:lastInput = $now
+            if ($script:animKey -eq 'sleeping') { Set-Animation 'idle' $true }
+        }
         if ($state -ne $previous) {
             $script:agentState = $state
             $script:agentSource = $source
@@ -895,24 +907,36 @@ try {
     # ------------------------------------------------------------------ input
     $win.Add_MouseEnter({
             param($s, $e)
-            Wake-Pet
+            if (-not $script:edgeDocked) { Wake-Pet }
         })
 
     $win.Add_MouseLeftButtonDown({
             param($s, $e)
-            $script:lastInput = $script:sw.ElapsedMilliseconds
+            $pos = $e.GetPosition($win)
+            $petWidth = [double]$SKINS[$script:skin].W
+            $petHeight = [double]$SKINS[$script:skin].H
+            $petLeft = $petLayer.Margin.Left
+            $petTop = $petLayer.Margin.Top
+            if ($pos.X -lt $petLeft -or $pos.X -gt ($petLeft + $petWidth) -or
+                $pos.Y -lt $petTop -or $pos.Y -gt ($petTop + $petHeight)) {
+                return
+            }
 
-            if ($script:animKey -in @('sleeping','doze','eyes-closed')) {
+            if (-not $script:edgeDocked) { $script:lastInput = $script:sw.ElapsedMilliseconds }
+
+            if (-not $script:edgeDocked -and $script:animKey -in @('sleeping','doze','eyes-closed')) {
                 Wake-Pet
                 return
             }
 
+            $script:pressX = $pos.X - $petLeft
+            $script:pressCount = $e.ClickCount
             $script:pressed = $true
             $script:dragging = $false
             $script:startCursor = [System.Windows.Forms.Cursor]::Position
             $script:startLeft = $win.Left
             $script:startTop = $win.Top
-            [void]$win.CaptureMouse()
+            if (-not $win.CaptureMouse()) { $script:pressed = $false }
         })
 
     $win.Add_MouseMove({
@@ -920,39 +944,24 @@ try {
             if (-not $script:pressed) { return }
             if ([System.Windows.Input.Mouse]::LeftButton -ne [System.Windows.Input.MouseButtonState]::Pressed) { return }
 
-            $cur = [System.Windows.Forms.Cursor]::Position
-            $dx = $cur.X - $script:startCursor.X
-            $dy = $cur.Y - $script:startCursor.Y
-
-            if (-not $script:dragging) {
-                if (([math]::Abs($dx) + [math]::Abs($dy)) -lt 5) { return }
-                $script:dragging = $true
-                $dragAnim = @('drag', 'carrying') | Get-Random
-                Set-Animation $dragAnim $true
-            }
-
-            $win.Left = $script:startLeft + ($dx / $script:dpi)
-            $win.Top = $script:startTop + ($dy / $script:dpi)
-            Clamp-ToScreen
-            $script:lastInput = $script:sw.ElapsedMilliseconds
+            [void](Move-PetDrag ([Windows.Forms.Cursor]::Position))
         })
 
     $win.Add_MouseLeftButtonUp({
             param($s, $e)
-            if (-not $script:pressed) { return }
-
-            $script:pressed = $false
-            [void]$win.ReleaseMouseCapture()
-
-            if ($script:dragging) {
-                $script:dragging = $false
-                Save-PetState
-                Set-Animation 'idle' $true
-                return
-            }
-
-            React-Click ($e.GetPosition($win).X) $e.ClickCount
+            if ($script:pressed) { Complete-PetDrag ([Windows.Forms.Cursor]::Position) }
         })
+
+    $win.Add_LostMouseCapture({
+        if (-not $script:pressed) { return }
+        $script:pressed = $false
+        $script:dragShift.X = 0
+        if ($script:dragging) {
+            $script:dragging = $false
+            Clamp-ToScreen
+            Set-Animation 'idle' $true
+        }
+    })
 
     # ------------------------------------------------------------ context menu
     $menu = New-Object System.Windows.Controls.ContextMenu
@@ -962,10 +971,23 @@ try {
     $miLaunch.Add_Click({ param($s, $e) Start-Agent })
     $menu.Items.Add($miLaunch) | Out-Null
 
+    $miChat = New-Object System.Windows.Controls.MenuItem
+    $miChat.Header = '和大肥鱼聊天'
+    $miChat.Add_Click({
+            param($s, $e)
+            try { Show-ChatWindow }
+            catch {
+                Write-ChatLog ('打开聊天窗失败: ' + $_.Exception.Message)
+                [System.Windows.MessageBox]::Show("聊天窗没打开：$($_.Exception.Message)", '大肥鱼桌宠', 'OK', 'Warning') | Out-Null
+            }
+        })
+    $menu.Items.Add($miChat) | Out-Null
+
     $miPet = New-Object System.Windows.Controls.MenuItem
     $miPet.Header = '摸摸头'
     $miPet.Add_Click({
             param($s, $e)
+            Exit-EdgeDock
             $script:lastInput = $script:sw.ElapsedMilliseconds
             if ($SKINS[$script:skin].Kind -eq 'static') {
                 Set-Animation 'happy' $false 'idle'
@@ -977,17 +999,20 @@ try {
 
     $miHappy = New-Object System.Windows.Controls.MenuItem
     $miHappy.Header = '开心一下'
-    $miHappy.Add_Click({ param($s, $e) $script:lastInput = $script:sw.ElapsedMilliseconds; Set-Animation 'happy' $false 'idle' })
+    $miHappy.Add_Click({ param($s, $e) Exit-EdgeDock; $script:lastInput = $script:sw.ElapsedMilliseconds; Set-Animation 'happy' $false 'idle' })
     $menu.Items.Add($miHappy) | Out-Null
 
     $miSleep = New-Object System.Windows.Controls.MenuItem
     $miSleep.Header = '睡一会儿'
-    $miSleep.Add_Click({ param($s, $e) $script:manualSleep = $true; Set-Animation 'sleeping' $true; Set-AgentOverlay '' })
+    $miSleep.Add_Click({ param($s, $e) $script:manualSleep = $true; if (-not $script:edgeDocked) { Set-Animation 'sleeping' $true }; Set-AgentOverlay '' })
     $menu.Items.Add($miSleep) | Out-Null
 
     $miWake = New-Object System.Windows.Controls.MenuItem
     $miWake.Header = '叫醒她'
-    $miWake.Add_Click({ param($s, $e) Wake-Pet })
+    $menu.Add_Opened({
+        $miWake.Header = if ($script:edgeDocked) { '回到桌面' } else { '叫醒她' }
+    })
+    $miWake.Add_Click({ param($s, $e) if ($script:edgeDocked) { Exit-EdgeDock -Animate } else { Wake-Pet } })
     $menu.Items.Add($miWake) | Out-Null
 
     $miSkin = New-Object System.Windows.Controls.MenuItem
@@ -1014,30 +1039,26 @@ try {
     $miReset.Add_Click({ param($s, $e) Reset-Position })
     $menu.Items.Add($miReset) | Out-Null
 
+    $miSettings = New-Object System.Windows.Controls.MenuItem
+    $miSettings.Header = '设置…'
+    $miSettings.Add_Click({
+            param($s, $e)
+            try { Show-ChatSettingsWindow }
+            catch {
+                Write-ChatLog ('打开设置窗失败: ' + $_.Exception.Message)
+                [System.Windows.MessageBox]::Show("设置窗没打开：$($_.Exception.Message)", '大肥鱼桌宠', 'OK', 'Warning') | Out-Null
+            }
+        })
+    $menu.Items.Add($miSettings) | Out-Null
+
+    $menu.Items.Add((New-Object System.Windows.Controls.Separator)) | Out-Null
+
     $miQuit = New-Object System.Windows.Controls.MenuItem
     $miQuit.Header = '退出'
     $miQuit.Add_Click({ param($s, $e) Save-PetState; $win.Close() })
     $menu.Items.Add($miQuit) | Out-Null
 
-    $miPreview = New-Object System.Windows.Controls.MenuItem
-    $miPreview.Header = '动作预览'
-    foreach ($entry in @(@('待机','idle'), @('开心','happy'), @('思考','thinking'), @('工作','typing'), @('写文档','typing-homework'), @('等你确认','waiting'), @('睡觉','sleeping'), @('唤醒','waking'), @('左边轻戳','poke-left'), @('右边轻戳','poke-right'), @('怕痒','tickle'))) {
-        $item = New-Object System.Windows.Controls.MenuItem
-        $item.Header = $entry[0]; $item.Tag = $entry[1]
-        $item.Add_Click({
-            param($s,$e)
-            $script:manualSleep = $false
-            $script:previewUntil = $script:sw.ElapsedMilliseconds + 6500
-            $script:lastInput = $script:sw.ElapsedMilliseconds
-            Set-AgentOverlay ''
-            $loop = [string]$s.Tag -notin @('happy','waking','poke-left','poke-right','tickle')
-            Set-Animation ([string]$s.Tag) $loop 'idle'
-        })
-        [void]$miPreview.Items.Add($item)
-    }
-    [void]$menu.Items.Add($miPreview)
-
-    $win.ContextMenu = $menu
+    $petLayer.ContextMenu = $menu
 
     function Update-SkinMenu {
         foreach ($item in $miSkin.Items) {
@@ -1076,6 +1097,7 @@ try {
                 $script:dpi = 1.0
             }
             Clamp-ToScreen
+            if ($st.Docked) { Enter-EdgeDock $st.DockSide -Restore }
             $timer.Start()
             $statusTimer.Start()
             $overlayTimer.Start()
@@ -1088,30 +1110,14 @@ try {
             $timer.Stop()
             $statusTimer.Stop()
             $overlayTimer.Stop()
+            Stop-ChatOnExit
         })
 
     Apply-Skin $initialSkin $false
     Update-SkinMenu
-    if ($PreviewSkin) { Set-Animation $PreviewAction $true }
-    if ($PreviewSeconds -gt 0) {
-        $captureTimer = New-Object System.Windows.Threading.DispatcherTimer
-        $captureTimer.Interval = [TimeSpan]::FromSeconds($PreviewSeconds)
-        $captureTimer.Add_Tick({
-            $captureTimer.Stop()
-            if ($PreviewCapture) {
-                $grid.UpdateLayout()
-                $render = New-Object System.Windows.Media.Imaging.RenderTargetBitmap -ArgumentList @([int][math]::Ceiling($win.Width), [int][math]::Ceiling($win.Height), 96, 96, [System.Windows.Media.PixelFormats]::Pbgra32)
-                $render.Render($grid)
-                $encoder = New-Object System.Windows.Media.Imaging.PngBitmapEncoder
-                $encoder.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($render))
-                $stream = [IO.File]::Create($PreviewCapture)
-                try { $encoder.Save($stream) } finally { $stream.Dispose() }
-            }
-            $win.Close()
-        })
-        $win.Add_Loaded({ $captureTimer.Start() })
+    if ($OpenChat) {
+        $win.Add_Loaded({ Show-ChatWindow })
     }
-
     # --------------------------------------------------------------------- run
     $app = New-Object System.Windows.Application
     $app.ShutdownMode = [System.Windows.ShutdownMode]::OnMainWindowClose

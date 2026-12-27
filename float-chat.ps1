@@ -1,0 +1,179 @@
+﻿# The floating editor shares its TextBox, attachment strip and send pipeline with history.
+$script:chatExpanded = $false
+$script:floatWidth = 356.0
+$script:floatUntil = 0
+
+function Touch-ChatPet {
+    $now = $script:sw.ElapsedMilliseconds
+    if (-not $script:edgeDocked) { Wake-Pet; return }
+    Wake-EdgePet $now
+}
+
+function Connect-FloatChat {
+    param($Bubble)
+    $script:floatStack = $Bubble.FindName('FloatStack')
+    $script:floatReplies = $Bubble.FindName('FloatReplies')
+    $script:floatScroll = $Bubble.FindName('FloatScroll')
+    $script:floatThinking = $Bubble.FindName('FloatThinking')
+    $script:historyToggle = $Bubble.FindName('HistoryToggle')
+    $script:historyToggle.Add_Click({
+        Set-ChatView (-not $script:chatExpanded)
+        [void]$script:chatInput.Focus()
+    })
+    $Bubble.FindName('ChatComposer').Add_SizeChanged({
+        if ($script:chatBubbleOpen) { Update-ChatBubblePosition }
+    })
+    $script:floatScroll.Add_MouseEnter({ $script:floatUntil = $script:sw.ElapsedMilliseconds + 16000 })
+    Set-ChatView $false
+}
+
+function Set-ChatView {
+    param([bool]$Expanded)
+    $script:chatExpanded = $Expanded
+    $historyVisibility = if ($Expanded) { 'Visible' } else { 'Collapsed' }
+    foreach ($name in 'HistoryShadow','ChatBubbleBody','ChatResizeGrip') {
+        $script:chatBubble.FindName($name).Visibility = $historyVisibility
+    }
+    $script:floatScroll.Visibility = if ($Expanded) { 'Collapsed' } else { 'Visible' }
+    $script:floatThinking.Visibility = if ($script:chatBusy -and -not $Expanded) { 'Visible' } else { 'Collapsed' }
+    $script:historyToggle.Content = if ($Expanded) { '气泡' } else { '记录' }
+    $script:historyToggle.ToolTip = if ($Expanded) { '切回悬浮气泡' } else { '展开本次聊天记录和设置' }
+    $script:floatStack.Margin = if ($Expanded) { [Windows.Thickness]::new(20,0,20,38) } else { [Windows.Thickness]::new(4) }
+    $script:floatUntil = $script:sw.ElapsedMilliseconds + 16000
+    Update-ChatBubblePosition
+    if ($Expanded) { Scroll-ChatToBottom } else { $script:floatScroll.ScrollToEnd() }
+}
+
+function Clear-FloatReplies {
+    $script:floatReplies.Children.Clear()
+    $script:floatUntil = 0
+    $script:floatScroll.Opacity = 1
+}
+
+function Add-FloatReply {
+    param([string]$Text, $SourceText, $Menu, [switch]$Notice)
+    if (-not $script:floatReplies) { return }
+    while ($script:floatReplies.Children.Count -ge 3) { $script:floatReplies.Children.RemoveAt(0) }
+    $card = [Windows.Controls.Border]::new()
+    $card.Background = New-ChatBrush $(if ($Notice) { '#FFE1E5' } else { '#FFF3DB' })
+    $card.BorderBrush = New-ChatBrush '#243753'
+    $card.BorderThickness = [Windows.Thickness]::new(2)
+    $card.Padding = [Windows.Thickness]::new(13,7,13,8)
+    $card.Margin = [Windows.Thickness]::new(2,1,2,5)
+    $card.MaxWidth = 316
+    if ($Menu) { $card.ContextMenu = $Menu }
+    $grid = [Windows.Controls.Grid]::new()
+    $card.Child = $grid
+    $label = [Windows.Controls.TextBlock]::new()
+    $label.FontSize = 15
+    $label.LineHeight = 22
+    $label.TextWrapping = 'Wrap'
+    $label.Foreground = New-ChatBrush '#1A2D49'
+    if ($SourceText) {
+        # Reserve the complete sentence before the typewriter starts, so the editor stays still.
+        $space = [Windows.Controls.TextBlock]::new()
+        $space.Text = $Text
+        $space.FontSize = $label.FontSize
+        $space.LineHeight = $label.LineHeight
+        $space.TextWrapping = 'Wrap'
+        $space.Visibility = 'Hidden'
+        [void]$grid.Children.Add($space)
+        $binding = [Windows.Data.Binding]::new('Text')
+        $binding.Source = $SourceText
+        $binding.Mode = 'OneWay'
+        [void]$label.SetBinding([Windows.Controls.TextBlock]::TextProperty, $binding)
+    } else { $label.Text = $Text }
+    [void]$grid.Children.Add($label)
+    [void]$script:floatReplies.Children.Add($card)
+    $script:floatScroll.Opacity = 1
+    $script:floatUntil = $script:sw.ElapsedMilliseconds + 16000
+    if (-not $script:chatExpanded) {
+        $oldHeight = $script:floatScroll.ActualHeight
+        Update-ChatBubblePosition
+        if ($oldHeight -gt 0 -and $script:floatScroll.Height -gt $oldHeight) {
+            $distance = $script:floatScroll.Height - $oldHeight
+            foreach ($previous in $script:floatReplies.Children) {
+                if ($previous -eq $card) { continue }
+                $motion = [Windows.Media.TranslateTransform]::new()
+                $previous.RenderTransform = $motion
+                $rise = [Windows.Media.Animation.DoubleAnimation]::new($distance, 0, [Windows.Duration]::new([TimeSpan]::FromMilliseconds(200)))
+                $rise.EasingFunction = [Windows.Media.Animation.QuadraticEase]::new()
+                $motion.BeginAnimation([Windows.Media.TranslateTransform]::YProperty, $rise)
+            }
+        }
+        $script:floatScroll.ScrollToEnd()
+        Animate-ChatEntrance $card
+    }
+}
+
+function Update-FloatExpiry {
+    if (-not $script:chatBubbleOpen -or $script:chatExpanded -or -not $script:floatUntil) { return }
+    $now = $script:sw.ElapsedMilliseconds
+    if ($script:floatScroll.IsMouseOver -or $script:chatBusy) {
+        $script:floatUntil = $now + 16000
+    }
+    foreach ($card in $script:floatReplies.Children) {
+        if ($card.ContextMenu -and $card.ContextMenu.IsOpen) { $script:floatUntil = $now + 16000; break }
+    }
+    $remaining = $script:floatUntil - $now
+    if ($remaining -le 0) {
+        Clear-FloatReplies
+        Update-ChatBubblePosition
+    } else {
+        $script:floatScroll.Opacity = [math]::Min(1.0, $remaining / 550.0)
+    }
+}
+
+function Get-ChatBubblePlacement {
+    $work = [Windows.SystemParameters]::WorkArea
+    $margin = 6.0
+    $base = Get-PetBaseRect
+    $center = $base.Left + 0.5 * $base.Width
+    $w = if ($script:chatExpanded) { [double]$script:chatUserWidth } else { $script:floatWidth }
+    $w = [math]::Min($w, $work.Width - 2 * $margin)
+    if ($script:edgeDocked) {
+        $w = [math]::Min($w, [math]::Max(300.0, $work.Width - 0.57 * $base.Width - 2 * $margin))
+    }
+    # The ScrollViewer can still report the previous extent in the same dispatcher tick.
+    # Measure its content directly when appending consecutive replies.
+    if (-not $script:chatExpanded) {
+        $script:floatReplies.Measure([Windows.Size]::new(($w - 8), [double]::PositiveInfinity))
+        $script:floatScroll.Height = [math]::Min(236.0, [math]::Ceiling($script:floatReplies.DesiredSize.Height))
+    }
+    $script:floatStack.InvalidateMeasure()
+    $script:floatStack.Measure([Windows.Size]::new($w, [double]::PositiveInfinity))
+    $h = [math]::Ceiling($script:floatStack.DesiredSize.Height)
+    if ($script:chatExpanded) {
+        $script:chatBubble.FindName('ComposerSpace').Height = [Windows.GridLength]::new([math]::Max(60.0, $h - 14))
+        $h = [double]$script:chatUserHeight
+    }
+    $h = [math]::Min($h, $work.Height - 2 * $margin)
+    $above = $base.Top - $h + 24
+    # Reserve room for replies before the first one arrives. Never flip sides mid-sentence.
+    $room = if ($script:chatExpanded) { $h } else { 338.0 }
+    $beside = $script:edgeDocked -or $base.Top - $room + 24 -lt $work.Top + $margin
+    $right = if ($script:edgeDocked) { $script:edgeSide -eq 'Right' } else { $center -gt $work.Left + $work.Width / 2 }
+    if ($beside) {
+        $gap = if ($script:edgeDocked) { 0.57 * $base.Width + 2 } else { $base.Width }
+        $x = if ($right) { $base.Left + $base.Width - $gap - $w } else { $base.Left + $gap }
+        $y = $base.Top + $base.Height * 0.83 - $h
+    } else {
+        $x = $center - $w / 2
+        $y = $above
+    }
+    $x = [math]::Max($work.Left + $margin, [math]::Min($x, $work.Right - $w - $margin))
+    $y = [math]::Max($work.Top + $margin, [math]::Min($y, $work.Bottom - $h - $margin))
+    $alignRight = $right -and $beside
+    $script:floatThinking.HorizontalAlignment = if ($alignRight) { 'Right' } else { 'Left' }
+    foreach ($card in $script:floatReplies.Children) {
+        if ($alignRight) {
+            $card.HorizontalAlignment = 'Right'
+            $card.CornerRadius = [Windows.CornerRadius]::new(15,15,3,15)
+        } else {
+            $card.HorizontalAlignment = 'Left'
+            $card.CornerRadius = [Windows.CornerRadius]::new(15,15,15,3)
+        }
+    }
+    $script:chatTail.Visibility = if ($script:chatExpanded -and -not $beside) { 'Visible' } else { 'Collapsed' }
+    return [pscustomobject]@{ Width=$w; Height=$h; Left=$x; Top=$y; PetCenterOffset=$center-$x }
+}
