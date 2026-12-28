@@ -61,7 +61,6 @@ function Move-PetDrag {
         }
         $script:dragging = $true
         Set-AgentOverlay ''
-        Set-StatusBubble ''
         Set-Animation (@('drag', 'carrying') | Get-Random) $true
     }
     $work = [Windows.SystemParameters]::WorkArea
@@ -122,7 +121,6 @@ function Enter-EdgeDock {
     $edgeHit.Visibility = 'Visible'
     $edgeZ.FontSize = [math]::Max(14, $win.Width * 0.10)
     Set-AgentOverlay ''
-    Set-StatusBubble ''
     Start-EdgeTurn 'in'
     if ($Restore) {
         Update-EdgeTurn 600
@@ -152,7 +150,6 @@ function Exit-EdgeDock {
     if ($script:animKey -ne 'idle') { Set-Animation 'idle' $true }
     Clamp-ToScreen
     if ($script:chatBubbleOpen) { Update-ChatBubblePosition }
-    Set-StatusBubble ''
     Save-PetState
 }
 

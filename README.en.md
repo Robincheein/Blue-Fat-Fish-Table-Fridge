@@ -28,7 +28,7 @@ Right-click the pet and choose **和大肥鱼聊天**. A docked pet stays at the
 - Drop up to three text files into chat or click ＋. Use UTF-8 and stay within 64 KB per file and 12,000 characters total. Click a filename to remove it. The selected model receives the contents on send. DSH retains the conversation locally. Right-click a reply to save it as text or Markdown.
 - The pet disables the standard DSH file and shell tools. Optional OpenAI-compatible API mode includes a working directory summary and README excerpt. That mode keeps 30 recent messages in memory and stores the API key under Windows DPAPI.
 - **Persona**: 大肥鱼 is a soft, clever, slightly cheeky little fish. Edit the Markdown `persona.md` in Settings; it applies from the next turn. 大肥鱼 is the only pet character.
-- **Docked status bubble**: while tucked against either edge, a small status bubble with a thought/code/waiting icon still appears for DSH activity and chat requests (`…`, then `✓ 完成`).
+- **Docked status bubble**: while tucked against either edge, the same pixel thought / code / waiting bubble appears as usual; chat requests also show the thinking bubble and hide it after the reply.
 - Enter sends, Shift+Enter inserts a newline and Esc hides the bubble.
 
 ## Quick start (source)

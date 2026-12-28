@@ -1382,8 +1382,7 @@ function Set-ChatBusy {
     param([bool]$Busy)
     $script:chatBusy = $Busy
     if ($Busy) {
-        Set-AgentOverlay ''
-        if ($script:edgeDocked) { Set-StatusBubble '…' 'thinking' } else { Set-StatusBubble '' }
+        if ($script:edgeDocked) { Set-AgentOverlay 'thinking' -NoWake } else { Set-AgentOverlay '' }
         Clear-FloatReplies
     }
     $script:floatThinking.Visibility = if ($Busy -and -not $script:chatExpanded) { 'Visible' } else { 'Collapsed' }

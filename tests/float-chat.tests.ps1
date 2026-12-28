@@ -18,9 +18,8 @@ $script:bob = [Windows.Media.TranslateTransform]::new()
 $script:skin = 'whale'
 $script:sw = [Diagnostics.Stopwatch]::StartNew()
 function Set-Animation($Key) { $script:animKey = $Key }
-function Set-AgentOverlay {}
-$script:statusBubbleCalls = @()
-function Set-StatusBubble($Text, $IconKind = '') { if ($null -ne $Text) { $script:statusBubbleCalls += [string]$Text } }
+$script:overlayCalls = @()
+function Set-AgentOverlay($Kind, [switch]$NoWake) { $script:overlayCalls += [pscustomobject]@{ Kind = [string]$Kind; NoWake = [bool]$NoWake } }
 function Clamp-ToScreen {}
 function Save-PetState {}
 function Wake-Pet { throw 'Chat tried to pull pet out of the edge' }
@@ -51,7 +50,7 @@ try {
     $before = $bar.Top + $bar.Height
     Set-ChatBusy $true
     Assert-Chat ($script:floatThinking.Visibility -eq 'Visible' -and $script:edgeDocked) 'thinking stays docked'
-    Assert-Chat ($script:statusBubbleCalls -contains '…') 'thinking status bubble while docked'
+    Assert-Chat (@($script:overlayCalls | Where-Object { $_.Kind -eq 'thinking' -and $_.NoWake }).Count -gt 0) 'thinking overlay stays docked'
     Set-ChatBusy $false
     Show-ChatAssistantReply @('今天辛苦啦。','先喝口水吧。','我还在。')
     $one = $script:chatBubble.Height

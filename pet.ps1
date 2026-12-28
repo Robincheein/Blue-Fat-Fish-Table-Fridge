@@ -120,53 +120,6 @@ try {
     $script:bob = New-Object System.Windows.Media.TranslateTransform(0, 0)
     $img.RenderTransform = $script:bob
 
-    # ------------------------------------------------------------ status bubble
-    $statusBorder = New-Object System.Windows.Controls.Border
-    $statusBorder.Background = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(245, 16, 29, 53))
-    $statusBorder.BorderBrush = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(230, 246, 227, 184))
-    $statusBorder.BorderThickness = New-Object System.Windows.Thickness -ArgumentList 2
-    $statusBorder.CornerRadius = [System.Windows.CornerRadius]::new(10)
-    $statusBorder.Padding = New-Object System.Windows.Thickness -ArgumentList 10, 6, 10, 6
-
-    $statusText = New-Object System.Windows.Controls.TextBlock
-    try { $statusText.FontFamily = Get-ChatFont } catch { $statusText.FontFamily = New-Object System.Windows.Media.FontFamily -ArgumentList 'Microsoft YaHei UI' }
-    $statusText.FontSize = 14
-    $statusText.FontWeight = [System.Windows.FontWeights]::SemiBold
-    $statusText.Foreground = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(255, 242, 216))
-    $statusText.Text = ''
-    $statusText.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
-
-    $statusIcon = New-Object System.Windows.Controls.Image
-    $statusIcon.Width = 30
-    $statusIcon.Height = 27
-    $statusIcon.Stretch = [System.Windows.Media.Stretch]::Uniform
-    [System.Windows.Media.RenderOptions]::SetBitmapScalingMode($statusIcon, [System.Windows.Media.BitmapScalingMode]::NearestNeighbor)
-    $statusIconWrap = New-Object System.Windows.Controls.Border
-    $statusIconWrap.Background = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(255, 242, 216))
-    $statusIconWrap.CornerRadius = [System.Windows.CornerRadius]::new(7)
-    $statusIconWrap.Padding = New-Object System.Windows.Thickness -ArgumentList 3, 2, 3, 2
-    $statusIconWrap.Margin = New-Object System.Windows.Thickness -ArgumentList 0, 0, 7, 0
-    $statusIconWrap.Visibility = [System.Windows.Visibility]::Collapsed
-    $statusIconWrap.Child = $statusIcon
-
-    $statusStack = New-Object System.Windows.Controls.StackPanel
-    $statusStack.Orientation = [System.Windows.Controls.Orientation]::Horizontal
-    $statusStack.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
-    [void]$statusStack.Children.Add($statusIconWrap)
-    [void]$statusStack.Children.Add($statusText)
-    $statusBorder.Child = $statusStack
-
-    $statusPopup = New-Object System.Windows.Controls.Primitives.Popup
-    $statusPopup.Child = $statusBorder
-    $statusPopup.PlacementTarget = $petLayer
-    $statusPopup.Placement = [System.Windows.Controls.Primitives.PlacementMode]::Top
-    $statusPopup.VerticalOffset = -4
-    $statusPopup.HorizontalOffset = 60
-    $statusPopup.AllowsTransparency = $true
-    $statusPopup.StaysOpen = $true
-    $statusPopup.IsHitTestVisible = $false
-    $statusPopup.PopupAnimation = [System.Windows.Controls.Primitives.PopupAnimation]::None
-
     . (Join-Path $root 'edge.ps1')
 
     function Clamp-ToScreen {
@@ -324,9 +277,6 @@ try {
     $script:awakeUntil = 0
     $script:bestTool = ''
     $script:bestFile = ''
-    $script:dockedAgentWasActive = $false
-    $script:dockedDoneUntil = 0
-    $script:dockedChatWasBusy = $false
     $script:overlayKind = ''
     $script:overlayFrame = 0
     $script:overlayDeadline = 0
@@ -499,29 +449,8 @@ try {
     }
 
     # ------------------------------------------------------------ agent status
-    function Set-StatusBubble {
-        param([string]$text, [string]$iconKind = '')
-
-        if ($null -eq $text -or $text -eq '' -or -not $script:edgeDocked) {
-            $statusPopup.IsOpen = $false
-            return
-        }
-        $statusIconWrap.Visibility = [System.Windows.Visibility]::Collapsed
-        if ($iconKind -and $script:overlayFrames.ContainsKey($iconKind)) {
-            $frames = $script:overlayFrames[$iconKind]
-            if ($frames -and $frames.Count -gt 0) {
-                $pick = 0
-                if ($iconKind -eq 'thinking' -and $frames.Count -gt 5) { $pick = 5 }
-                $statusIcon.Source = $frames[$pick]
-                $statusIconWrap.Visibility = [System.Windows.Visibility]::Visible
-            }
-        }
-        $statusText.Text = $text
-        $statusPopup.IsOpen = $true
-    }
-
     function Set-AgentOverlay {
-        param([string]$kind)
+        param([string]$kind, [switch]$NoWake)
 
         if ($kind -eq $script:overlayKind) { return }
 
@@ -531,7 +460,7 @@ try {
 
 
         $src = $null
-        if ($kind -ne '' -and $script:animKey -eq 'sleeping') {
+        if ($kind -ne '' -and $script:animKey -eq 'sleeping' -and -not $NoWake) {
             Wake-Pet
         }
 
@@ -621,71 +550,29 @@ try {
         return $best
     }
 
-    function Update-DockedStatusBubble {
-        if (-not $script:edgeDocked) {
-            $statusPopup.IsOpen = $false
-            return
-        }
+    function Update-DockedAgentOverlay {
+        if (-not $script:edgeDocked) { return }
         if ($script:manualSleep -or $script:dragging) {
-            $script:dockedAgentWasActive = $false
-            $script:dockedDoneUntil = 0
-            $script:dockedChatWasBusy = $false
-            Set-StatusBubble ''
+            Set-AgentOverlay '' -NoWake
             return
         }
-
-        $now = $script:sw.ElapsedMilliseconds
         if ($script:chatBusy) {
-            $script:dockedChatWasBusy = $true
-            $script:dockedAgentWasActive = $false
-            $script:dockedDoneUntil = 0
-            Set-StatusBubble '…' 'thinking'
-            return
-        }
-        if ($script:dockedChatWasBusy) {
-            $script:dockedChatWasBusy = $false
-            $script:dockedDoneUntil = $now + 2800
-            Set-StatusBubble '✓ 完成'
+            Set-AgentOverlay 'thinking' -NoWake
             return
         }
 
         $best = Get-BestAgentStatus
-        $active = $null -ne $best -and $best.state -in @('thinking','working','waiting')
-        if ($active) {
-            $script:dockedAgentWasActive = $true
-            $script:dockedDoneUntil = 0
-            if ($best.state -eq 'waiting') {
-                Set-StatusBubble '？' 'waiting'
-            } elseif ($best.state -eq 'working') {
-                Set-StatusBubble '…' 'working'
-            } else {
-                Set-StatusBubble '…' 'thinking'
-            }
-            return
+        if ($null -ne $best) {
+            if ($best.state -eq 'waiting') { Set-AgentOverlay 'waiting' -NoWake; return }
+            if ($best.state -eq 'working') { Set-AgentOverlay 'working' -NoWake; return }
+            if ($best.state -eq 'thinking') { Set-AgentOverlay 'thinking' -NoWake; return }
         }
-        if ($null -ne $best -and $best.state -eq 'done') {
-            $script:dockedAgentWasActive = $false
-            $script:dockedDoneUntil = $now + 2800
-            Set-StatusBubble '✓ 完成'
-            return
-        }
-        if ($script:dockedAgentWasActive) {
-            $script:dockedAgentWasActive = $false
-            $script:dockedDoneUntil = $now + 2800
-            Set-StatusBubble '✓ 完成'
-            return
-        }
-        if ($script:dockedDoneUntil -gt $now) {
-            Set-StatusBubble '✓ 完成'
-            return
-        }
-        $script:dockedDoneUntil = 0
-        Set-StatusBubble ''
+        Set-AgentOverlay '' -NoWake
     }
 
     function Update-AgentStatus {
         if ($script:edgeDocked) {
-            Update-DockedStatusBubble
+            Update-DockedAgentOverlay
             return
         }
         if ($script:manualSleep -or $script:dragging -or $script:chatBusy) { return }
@@ -739,14 +626,12 @@ try {
 
             if ($state -eq 'thinking' -or $state -eq 'working') {
                 $script:doneUntil = 0
-                Set-StatusBubble '…'
                 Set-AgentOverlay $state
                 if ($script:animKey -in @('idle', 'thinking', 'typing', 'typing-homework', 'eyes-close', 'eyes-closed', 'wakeup', 'doze', 'waiting')) {
                     Set-Animation 'idle' $true
                 }
                 $script:lastInput = $now
             } elseif ($state -eq 'done') {
-                Set-StatusBubble '✓ 完成'
                 Set-AgentOverlay ''
                 $script:doneUntil = $now + 3200
                 if ($null -ne $best) { $script:doneEventTs = $best.ts } else { $script:doneEventTs = $now }
@@ -755,7 +640,6 @@ try {
                     Set-Animation $doneAnim $false 'idle'
                 }
             } else {
-                Set-StatusBubble ''
                 Set-AgentOverlay ''
                 $script:doneUntil = 0
                 if ($script:animKey -in @('idle', 'thinking', 'typing', 'typing-homework', 'eyes-close', 'eyes-closed', 'wakeup', 'doze', 'waiting')) {
@@ -767,7 +651,6 @@ try {
         if ($script:agentState -eq 'done' -and $script:doneUntil -gt 0 -and $now -gt $script:doneUntil) {
             $script:agentState = 'idle'
             $script:doneUntil = 0
-            Set-StatusBubble ''
             Set-AgentOverlay ''
             if ($script:animKey -in @('idle', 'happy')) {
                 Set-Animation 'idle' $true

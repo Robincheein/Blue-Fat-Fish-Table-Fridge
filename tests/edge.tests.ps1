@@ -13,7 +13,6 @@ $script:skin = 'whale'
 $script:sw = [Diagnostics.Stopwatch]::StartNew()
 function Set-Animation($Key) { $script:animKey = $Key }
 function Set-AgentOverlay {}
-function Set-StatusBubble {}
 function Clamp-ToScreen {}
 function Save-PetState {}
 function Assert-Edge($Ok, $Reason) { if (-not $Ok) { throw $Reason } }
