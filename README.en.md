@@ -2,7 +2,7 @@
 
 [中文](README.md) · English
 
-A Windows desktop pet for the DSH pixel mascots. It follows the DSH / Claude Code agent states, can switch between Whale Girl / Claude Girl / Codex Girl / Kimi Girl / MiniMax Girl, and can launch your local agents from the context menu. She can chat from either edge of the screen using floating replies and a small input bar.
+A Windows desktop pet for the DSH pixel mascot 大肥鱼, a playful little whale girl. She follows DSH / Claude Code agent states and can launch DSH from the context menu. She can chat from either edge of the screen using floating replies and a small input bar.
 
 <img src="docs/floating-chat.png" alt="Floating replies and input bar beside a docked pet" width="487">
 
@@ -27,6 +27,8 @@ Right-click the pet and choose **和大肥鱼聊天**. A docked pet stays at the
 - The pet processes explicit nickname, preference and support cues in typed messages after successful DSH replies. Mood hints expire after 24 hours. Windows DPAPI protects the profile and session ID in %LOCALAPPDATA%\DafeiyuPet\companion.dat. Resetting the profile starts a fresh conversation and leaves the original DSH history intact.
 - Drop up to three text files into chat or click ＋. Use UTF-8 and stay within 64 KB per file and 12,000 characters total. Click a filename to remove it. The selected model receives the contents on send. DSH retains the conversation locally. Right-click a reply to save it as text or Markdown.
 - The pet disables the standard DSH file and shell tools. Optional OpenAI-compatible API mode includes a working directory summary and README excerpt. That mode keeps 30 recent messages in memory and stores the API key under Windows DPAPI.
+- **Persona**: 大肥鱼 is a soft, clever, slightly cheeky little fish. Edit the Markdown `persona.md` in Settings; it applies from the next turn. 大肥鱼 is the only pet character.
+- **Docked status bubble**: while tucked against either edge, a small status bubble with a thought/code/waiting icon still appears for DSH activity and chat requests (`…`, then `✓ 完成`).
 - Enter sends, Shift+Enter inserts a newline and Esc hides the bubble.
 
 ## Quick start (source)
@@ -37,11 +39,9 @@ Windows 10/11 with PowerShell 5.1 (built in). DSH chat also needs the local DSH 
 2. Double-click `launch.vbs`
 3. (Optional) Run `install-claude-hooks.ps1`, then restart Claude Code to sync its states
 
-## Characters
+## Character
 
-Switchable: Whale Girl, Claude Girl, Codex Girl, Kimi Girl, MiniMax Girl. Static characters have their own thinking / working / waiting / sleeping poses:
-
-<img src="docs/four-agent-actions-preview.png" alt="character actions" width="900">
+大肥鱼 (Whale Girl) is the only pet character.
 
 ## States
 
@@ -60,7 +60,7 @@ Switchable: Whale Girl, Claude Girl, Codex Girl, Kimi Girl, MiniMax Girl. Static
 | Done | The turn finished |
 | Sleeping | Idle for 3 minutes |
 
-DSH Desktop, Web and CLI use shared projection data under DSH_HOME. Updates can lag by several seconds. Tool details vary by version. Claude Code needs the one-time hooks installer. Static characters use their own pose images; Qwen's portrait is still a draft and is not in the menu.
+DSH Desktop, Web and CLI use shared projection data under DSH_HOME. Updates can lag by several seconds. Tool details vary by version. Claude Code needs the one-time hooks installer.
 
 ## Interactions
 
@@ -68,17 +68,13 @@ DSH Desktop, Web and CLI use shared projection data under DSH_HOME. Updates can 
 - Triple-click: ticklish
 - Double-click: hearts
 - Drag halfway past either side of the primary screen or bring the pointer to the side and release to dock. She occasionally peeks out. After three minutes only a tuft of hair and intermittent Zzz remain. Pause near the tuft to see two flicks and a drowsy peek. She goes back to sleep on her own. Click to wake her at the edge, drag inward or choose 回到桌面 to return to the desktop.
-- Right-click: launch / **chat with the pet (floating bubbles)** / pet head / change skin / sleep / wake / **settings** / reset position / quit
+- Right-click: launch DSH / **chat with the pet (floating bubbles)** / pet head / sleep / wake / **settings** / reset position / quit
 
 ## Launch
 
-The context menu item follows the current skin and auto-detects the best local entry:
+The **启动 DSH** context-menu item auto-detects the best local entry:
 
-- Whale Girl: `dst` → DSH web → DSH desktop → `dsh` CLI
-- Claude Girl: `claude` CLI → Claude desktop → claude.ai
-- Codex Girl: ChatGPT desktop → `codex` CLI → chatgpt.com/codex
-- Kimi Girl: opens kimi.com
-- MiniMax Girl: opens agent.minimax.io
+- `dst` → DSH web → DSH desktop → `dsh` CLI
 
 ## Build the exe
 

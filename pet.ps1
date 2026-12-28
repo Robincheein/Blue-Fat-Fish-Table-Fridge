@@ -12,27 +12,17 @@ Add-Type -AssemblyName System.Windows.Forms
 
 $root = $PSScriptRoot
 $assetRoot = Join-Path $root 'assets'
-. (Join-Path $root 'portrait-motion.ps1')
-. (Join-Path $root 'portrait-actions.ps1')
 . (Join-Path $root 'chat.ps1')
 $timingsPath = Join-Path $assetRoot 'timings.json'
 $errorLog = Join-Path $root 'pet-error.log'
 $statePath = Join-Path $root 'pet-state.json'
 
-$staticH = [math]::Round(288 * $Scale * 0.85)
-
-# 启动目标：按当前形象决定
-#   鲸娘      -> dsh
-#   Claude 娘 -> claude (Claude Code)
-#   Codex 娘  -> ChatGPT 桌面版
-# 命令和 ChatGPT 都会自动探测；$launchDir 不存在时回退到用户主目录。
-# 如需强制指定 ChatGPT 的 AUMID，把 $chatgptAppId 填上即可（留空自动探测）。
+# 启动目标：桌宠只有大肥鱼一种形象，启动 DSH。
 if ($env:DAFEIYU_INSTALL_DIR -and (Test-Path -LiteralPath $env:DAFEIYU_INSTALL_DIR)) {
     $launchDir = $env:DAFEIYU_INSTALL_DIR
 } else {
     $launchDir = $root
 }
-$chatgptAppId = ''
 
 # --------------------------------------------------------------- agent status
 # DSH：新旧会话投影兼容
@@ -45,58 +35,27 @@ $claudeStatusPath = Join-Path $petStatusDir 'claude-status.json'
 
 $SKINS = @{
     whale = @{
-        Name = '鲸娘'
-        Kind = 'anim'
+        Name = '大肥鱼'
         W    = [math]::Round(301 * $Scale)
         H    = [math]::Round(288 * $Scale)
         ImgH = [math]::Round(288 * $Scale)
     }
-    claude = @{
-        Name  = 'Claude 娘'
-        Kind  = 'static'
-        W     = $staticH
-        H     = $staticH + 8
-        ImgH  = $staticH
-        Idle  = 'claude-girl\claude-girl.png'
-        Happy = 'claude-girl\claude-girl-happy.png'
-    }
-    codex = @{
-        Name  = 'Codex 娘'
-        Kind  = 'static'
-        W     = $staticH
-        H     = $staticH + 8
-        ImgH  = $staticH
-        Idle  = 'codex-girl\codex-girl.png'
-        Happy = 'codex-girl\codex-girl-happy.png'
-    }
-    kimi = @{
-        Name = 'Kimi 娘'; Kind = 'static'; W = $staticH; H = $staticH + 8; ImgH = $staticH
-        Idle = 'kimi-girl\kimi-girl.png'; Happy = 'kimi-girl\kimi-girl-happy.png'
-    }
-    minimax = @{
-        Name = 'MiniMax 娘'; Kind = 'static'; W = $staticH; H = $staticH + 8; ImgH = $staticH
-        Idle = 'minimax-girl\minimax-girl.png'; Happy = 'minimax-girl\minimax-girl-happy.png'
-    }
-
 }
 
 # --------------------------------------------------------------- saved state
-$initialSkin = 'whale'
+$script:skin = 'whale'
 $saveLeft = $null
 $saveTop = $null
 
 if (Test-Path -LiteralPath $statePath) {
     try {
         $st = Get-Content -LiteralPath $statePath -Raw -Encoding UTF8 | ConvertFrom-Json
-        if ($null -ne $st.Skin -and $SKINS.ContainsKey([string]$st.Skin)) { $initialSkin = [string]$st.Skin }
         if ($null -ne $st.Left) { $saveLeft = [double]$st.Left }
         if ($null -ne $st.Top) { $saveTop = [double]$st.Top }
     } catch { }
 }
 
-
-$script:skin = $initialSkin
-$meta0 = $SKINS[$initialSkin]
+$meta0 = $SKINS[$script:skin]
 
 try {
     if (-not (Test-Path -LiteralPath $timingsPath)) {
@@ -135,6 +94,9 @@ try {
     $img.Stretch = [System.Windows.Media.Stretch]::Fill
     $img.HorizontalAlignment = [System.Windows.HorizontalAlignment]::Center
     $img.VerticalAlignment = [System.Windows.VerticalAlignment]::Bottom
+    $img.Width = $meta0.W
+    $img.Height = $meta0.ImgH
+    [System.Windows.Media.RenderOptions]::SetBitmapScalingMode($img, [System.Windows.Media.BitmapScalingMode]::NearestNeighbor)
     [void]$petLayer.Children.Add($img)
 
     $thoughtImg = New-Object System.Windows.Controls.Image
@@ -160,17 +122,39 @@ try {
 
     # ------------------------------------------------------------ status bubble
     $statusBorder = New-Object System.Windows.Controls.Border
-    $statusBorder.Background = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(240, 6, 14, 30))
-    $statusBorder.BorderBrush = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(170, 150, 180, 255))
-    $statusBorder.BorderThickness = New-Object System.Windows.Thickness -ArgumentList 1
-    $statusBorder.Padding = New-Object System.Windows.Thickness -ArgumentList 9, 5, 9, 5
+    $statusBorder.Background = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(245, 16, 29, 53))
+    $statusBorder.BorderBrush = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromArgb(230, 246, 227, 184))
+    $statusBorder.BorderThickness = New-Object System.Windows.Thickness -ArgumentList 2
+    $statusBorder.CornerRadius = [System.Windows.CornerRadius]::new(10)
+    $statusBorder.Padding = New-Object System.Windows.Thickness -ArgumentList 10, 6, 10, 6
 
     $statusText = New-Object System.Windows.Controls.TextBlock
-    $statusText.FontFamily = New-Object System.Windows.Media.FontFamily -ArgumentList 'Microsoft YaHei UI'
-    $statusText.FontSize = 13
-    $statusText.Foreground = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(232, 242, 255))
+    try { $statusText.FontFamily = Get-ChatFont } catch { $statusText.FontFamily = New-Object System.Windows.Media.FontFamily -ArgumentList 'Microsoft YaHei UI' }
+    $statusText.FontSize = 14
+    $statusText.FontWeight = [System.Windows.FontWeights]::SemiBold
+    $statusText.Foreground = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(255, 242, 216))
     $statusText.Text = ''
-    $statusBorder.Child = $statusText
+    $statusText.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
+
+    $statusIcon = New-Object System.Windows.Controls.Image
+    $statusIcon.Width = 30
+    $statusIcon.Height = 27
+    $statusIcon.Stretch = [System.Windows.Media.Stretch]::Uniform
+    [System.Windows.Media.RenderOptions]::SetBitmapScalingMode($statusIcon, [System.Windows.Media.BitmapScalingMode]::NearestNeighbor)
+    $statusIconWrap = New-Object System.Windows.Controls.Border
+    $statusIconWrap.Background = New-Object System.Windows.Media.SolidColorBrush([System.Windows.Media.Color]::FromRgb(255, 242, 216))
+    $statusIconWrap.CornerRadius = [System.Windows.CornerRadius]::new(7)
+    $statusIconWrap.Padding = New-Object System.Windows.Thickness -ArgumentList 3, 2, 3, 2
+    $statusIconWrap.Margin = New-Object System.Windows.Thickness -ArgumentList 0, 0, 7, 0
+    $statusIconWrap.Visibility = [System.Windows.Visibility]::Collapsed
+    $statusIconWrap.Child = $statusIcon
+
+    $statusStack = New-Object System.Windows.Controls.StackPanel
+    $statusStack.Orientation = [System.Windows.Controls.Orientation]::Horizontal
+    $statusStack.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
+    [void]$statusStack.Children.Add($statusIconWrap)
+    [void]$statusStack.Children.Add($statusText)
+    $statusBorder.Child = $statusStack
 
     $statusPopup = New-Object System.Windows.Controls.Primitives.Popup
     $statusPopup.Child = $statusBorder
@@ -206,13 +190,12 @@ try {
 
     function Save-PetState {
         try {
-            $meta = $SKINS[$script:skin]
             $baseLeft = $win.Left + $petLayer.Margin.Left
             $baseTop = $win.Top + $petLayer.Margin.Top
             $obj = [ordered]@{
                 Left = [math]::Round($baseLeft, 1)
                 Top  = [math]::Round($baseTop, 1)
-                Skin = $script:skin
+                Skin = 'whale'
                 Docked = $script:edgeDocked -and $script:edgeTurn -ne 'out'
                 DockSide = $script:edgeSide
             }
@@ -254,21 +237,6 @@ try {
         return $null
     }
 
-    function Get-ChatGptAumid {
-        if ($chatgptAppId) { return $chatgptAppId }
-        if ($script:chatgptAumidCache) { return $script:chatgptAumidCache }
-
-        try {
-            $app = Get-StartApps | Where-Object { $_.Name -like '*ChatGPT*' -or $_.AppID -like 'OpenAI.Codex*' } | Select-Object -First 1
-            if ($null -ne $app) {
-                $script:chatgptAumidCache = [string]$app.AppID
-                return $script:chatgptAumidCache
-            }
-        } catch { }
-
-        return $null
-    }
-
     function Get-StartAppAumid {
         param([string]$NamePattern, [string]$IdPattern)
 
@@ -298,37 +266,6 @@ try {
             $workDir = $launchDir
             if (-not (Test-Path -LiteralPath $workDir)) { $workDir = $env:USERPROFILE }
 
-            if ($script:skin -eq 'kimi') { Start-Process 'https://www.kimi.com/'; return }
-            if ($script:skin -eq 'minimax') { Start-Process 'https://agent.minimax.io/'; return }
-            if ($script:skin -eq 'codex') {
-                $aumid = Get-ChatGptAumid
-                if ($aumid) { Start-Process -FilePath "shell:AppsFolder\$aumid"; return }
-
-                $exe = Resolve-AgentCommand 'codex' @(
-                    (Join-Path $env:APPDATA 'npm\codex.cmd'),
-                    (Join-Path $env:USERPROFILE '.local\bin\codex.exe')
-                )
-                if ($exe) { Start-Terminal "& '$exe'" $workDir; return }
-
-                Start-Process -FilePath 'https://chatgpt.com/codex'
-                return
-            }
-
-            if ($script:skin -eq 'claude') {
-                $exe = Resolve-AgentCommand 'claude' @(
-                    (Join-Path $env:USERPROFILE '.local\bin\claude.exe'),
-                    (Join-Path $env:APPDATA 'npm\claude.cmd'),
-                    (Join-Path $env:LOCALAPPDATA 'Programs\claude\claude.exe')
-                )
-                if ($exe) { Start-Terminal "& '$exe'" $workDir; return }
-
-                $aumid = Get-StartAppAumid '*Claude*' '*Claude*'
-                if ($aumid) { Start-Process -FilePath "shell:AppsFolder\$aumid"; return }
-
-                Start-Process -FilePath 'https://claude.ai'
-                return
-            }
-
             $dst = Resolve-AgentCommand 'dst' @(
                 (Join-Path $env:APPDATA 'npm\dst.cmd'),
                 (Join-Path $env:APPDATA 'npm\dst.ps1')
@@ -354,9 +291,9 @@ try {
             )
             if ($dsh) { Start-Terminal "& '$dsh'" $workDir; return }
 
-            [System.Windows.MessageBox]::Show('没找到 DSH 入口（dst / web / desktop / dsh）。', '鲸娘桌宠', 'OK', 'Warning') | Out-Null
+            [System.Windows.MessageBox]::Show('没找到 DSH 入口（dst / web / desktop / dsh）。', '大肥鱼桌宠', 'OK', 'Warning') | Out-Null
         } catch {
-            [System.Windows.MessageBox]::Show("启动失败：$($_.Exception.Message)", '鲸娘桌宠', 'OK', 'Warning') | Out-Null
+            [System.Windows.MessageBox]::Show("启动失败：$($_.Exception.Message)", '大肥鱼桌宠', 'OK', 'Warning') | Out-Null
         }
     }
 
@@ -387,7 +324,9 @@ try {
     $script:awakeUntil = 0
     $script:bestTool = ''
     $script:bestFile = ''
-    $script:chatgptAumidCache = ''
+    $script:dockedAgentWasActive = $false
+    $script:dockedDoneUntil = 0
+    $script:dockedChatWasBusy = $false
     $script:overlayKind = ''
     $script:overlayFrame = 0
     $script:overlayDeadline = 0
@@ -445,19 +384,11 @@ try {
         }
 
         $list = New-Object System.Collections.ArrayList
-        $meta = $SKINS[$script:skin]
-
-        if ($meta.Kind -eq 'anim') {
-            $entries = $timings.$key
-            if ($null -eq $entries) { $key = 'idle'; $entries = $timings.'idle' }
-            foreach ($f in $entries) {
-                $path = Join-Path (Join-Path $assetRoot $key) $f.file
-                [void]$list.Add([pscustomobject]@{ Img = (Load-Bitmap $path); Dur = [int]$f.dur })
-            }
-        } else {
-            foreach ($spec in @(Get-PortraitFrameSpec $script:skin $key $assetRoot)) {
-                [void]$list.Add([pscustomobject]@{ Img = (Load-Bitmap $spec.Path); Dur = [int]$spec.Dur })
-            }
+        $entries = $timings.$key
+        if ($null -eq $entries) { $key = 'idle'; $entries = $timings.'idle' }
+        foreach ($f in $entries) {
+            $path = Join-Path (Join-Path $assetRoot $key) $f.file
+            [void]$list.Add([pscustomobject]@{ Img = (Load-Bitmap $path); Dur = [int]$f.dur })
         }
 
         $script:frameCache[$cacheKey] = $list
@@ -481,72 +412,9 @@ try {
         $img.Source = $frames[0].Img
         $script:deadline = $script:sw.ElapsedMilliseconds + $frames[0].Dur
 
-        if ($key -eq 'idle' -and $loop -and $SKINS[$script:skin].Kind -eq 'anim') {
+        if ($key -eq 'idle' -and $loop) {
             $script:nextVariation = $script:sw.ElapsedMilliseconds + (Get-Random -Minimum 14000 -Maximum 34000)
         }
-    }
-
-    function Apply-Skin {
-        param([string]$key, [bool]$resize = $true)
-
-        if ($script:chatBubbleOpen) {
-            try { Hide-ChatBubble } catch { }
-        }
-        if ($resize) { Exit-EdgeDock }
-        if (-not $SKINS.ContainsKey($key)) { $key = 'whale' }
-        $meta = $SKINS[$key]
-
-        if ($resize) {
-            $oldLeft = $win.Left
-            $oldTop = $win.Top
-            $oldW = $win.Width
-            $oldH = $win.Height
-
-            $win.Width = $meta.W
-            $win.Height = $meta.H
-            $win.Left = $oldLeft + ($oldW - $meta.W) / 2
-            $win.Top = $oldTop + ($oldH - $meta.H)
-        }
-
-        $script:skin = $key
-        $script:manualSleep = $false
-        $statusPopup.IsOpen = $false
-        $thoughtImg.Visibility = [System.Windows.Visibility]::Collapsed
-        $codeImg.Visibility = [System.Windows.Visibility]::Collapsed
-        $script:overlayKind = ''
-        $petLayer.Width = $meta.W
-        $petLayer.Height = $meta.H
-        $img.Width = $meta.W
-        $img.Height = $meta.ImgH
-        $script:bob.Y = 0
-        $script:bob.X = 0
-        $img.Opacity = 1
-
-        if ($meta.Kind -eq 'anim') {
-            [System.Windows.Media.RenderOptions]::SetBitmapScalingMode($img, [System.Windows.Media.BitmapScalingMode]::NearestNeighbor)
-        } else {
-            [System.Windows.Media.RenderOptions]::SetBitmapScalingMode($img, [System.Windows.Media.BitmapScalingMode]::NearestNeighbor)
-        }
-
-        if ($meta.Kind -eq 'static') {
-            $thoughtImg.Width = [math]::Round($meta.W * 0.29)
-            $thoughtImg.Height = [math]::Round($meta.ImgH * 0.27)
-            $thoughtImg.Margin = New-Object System.Windows.Thickness -ArgumentList @([math]::Round($meta.W * 0.69), 0, 0, 0)
-            $codeImg.Width = [math]::Round($meta.W * 0.29)
-            $codeImg.Height = [math]::Round($meta.ImgH * 0.21)
-            $codeImg.Margin = $thoughtImg.Margin
-        } else {
-            $thoughtImg.Width = [math]::Round(105 * $Scale)
-            $thoughtImg.Height = [math]::Round(95 * $Scale)
-            $thoughtImg.Margin = New-Object System.Windows.Thickness -ArgumentList @([math]::Round(195 * $Scale), [math]::Round(8 * $Scale), 0, 0)
-            $codeImg.Width = [math]::Round(105 * $Scale)
-            $codeImg.Height = [math]::Round(70 * $Scale)
-            $codeImg.Margin = New-Object System.Windows.Thickness -ArgumentList @([math]::Round(195 * $Scale), [math]::Round(5 * $Scale), 0, 0)
-        }
-        Clamp-ToScreen
-        Set-Animation 'idle' $true
-
-        if ($resize) { Save-PetState }
     }
 
     function Wake-Pet {
@@ -565,15 +433,8 @@ try {
             if ($script:edgeTurn) { return }
         }
 
-        if ($SKINS[$script:skin].Kind -eq 'static') {
-            # Integer offsets preserve crisp source pixels. No rotation/resampling.
-            $motion = Get-PortraitMotion $script:animKey ($now - $script:actionStartedAt)
-            $script:bob.X = $motion.X
-            $script:bob.Y = $motion.Y
-        } else {
-            $script:bob.X = 0
-            $script:bob.Y = 0
-        }
+        $script:bob.X = 0
+        $script:bob.Y = 0
 
         if ($null -eq $script:frames) { return }
 
@@ -595,8 +456,7 @@ try {
         $now = $script:sw.ElapsedMilliseconds
 
         if ($script:edgeDocked -or $script:chatBusy -or $script:dragging) { return }
-        if ($SKINS[$script:skin].Kind -eq 'anim' -and
-            $script:agentState -eq 'idle' -and
+        if ($script:agentState -eq 'idle' -and
             $script:animKey -eq 'idle' -and $script:loop -and $now -ge $script:nextVariation) {
             $pick = @('idle-look', 'idle-spout', 'swim', 'music') | Get-Random
             Set-Animation $pick $false 'idle'
@@ -640,16 +500,21 @@ try {
 
     # ------------------------------------------------------------ agent status
     function Set-StatusBubble {
-        param([string]$text)
+        param([string]$text, [string]$iconKind = '')
 
-        if ($SKINS[$script:skin].Kind -eq 'anim') {
+        if ($null -eq $text -or $text -eq '' -or -not $script:edgeDocked) {
             $statusPopup.IsOpen = $false
             return
         }
-
-        if ($null -eq $text -or $text -eq '') {
-            $statusPopup.IsOpen = $false
-            return
+        $statusIconWrap.Visibility = [System.Windows.Visibility]::Collapsed
+        if ($iconKind -and $script:overlayFrames.ContainsKey($iconKind)) {
+            $frames = $script:overlayFrames[$iconKind]
+            if ($frames -and $frames.Count -gt 0) {
+                $pick = 0
+                if ($iconKind -eq 'thinking' -and $frames.Count -gt 5) { $pick = 5 }
+                $statusIcon.Source = $frames[$pick]
+                $statusIconWrap.Visibility = [System.Windows.Visibility]::Visible
+            }
         }
         $statusText.Text = $text
         $statusPopup.IsOpen = $true
@@ -744,12 +609,7 @@ try {
         return 'working'
     }
 
-    function Update-AgentStatus {
-        if ($script:manualSleep -or $script:edgeDocked -or $script:dragging -or $script:chatBusy) { return }
-        $now = $script:sw.ElapsedMilliseconds
-        if (($now - $script:lastStatusAt) -lt 800) { return }
-        $script:lastStatusAt = $now
-
+    function Get-BestAgentStatus {
         $best = $null
         foreach ($s in @((Get-DshStatus), (Get-ClaudeStatus))) {
             if ($null -eq $s) { continue }
@@ -758,6 +618,82 @@ try {
             if (-not $best -or ($active -and -not $previousActive) -or
                 ($active -eq $previousActive -and $s.ts -gt $best.ts)) { $best = $s }
         }
+        return $best
+    }
+
+    function Update-DockedStatusBubble {
+        if (-not $script:edgeDocked) {
+            $statusPopup.IsOpen = $false
+            return
+        }
+        if ($script:manualSleep -or $script:dragging) {
+            $script:dockedAgentWasActive = $false
+            $script:dockedDoneUntil = 0
+            $script:dockedChatWasBusy = $false
+            Set-StatusBubble ''
+            return
+        }
+
+        $now = $script:sw.ElapsedMilliseconds
+        if ($script:chatBusy) {
+            $script:dockedChatWasBusy = $true
+            $script:dockedAgentWasActive = $false
+            $script:dockedDoneUntil = 0
+            Set-StatusBubble '…' 'thinking'
+            return
+        }
+        if ($script:dockedChatWasBusy) {
+            $script:dockedChatWasBusy = $false
+            $script:dockedDoneUntil = $now + 2800
+            Set-StatusBubble '✓ 完成'
+            return
+        }
+
+        $best = Get-BestAgentStatus
+        $active = $null -ne $best -and $best.state -in @('thinking','working','waiting')
+        if ($active) {
+            $script:dockedAgentWasActive = $true
+            $script:dockedDoneUntil = 0
+            if ($best.state -eq 'waiting') {
+                Set-StatusBubble '？' 'waiting'
+            } elseif ($best.state -eq 'working') {
+                Set-StatusBubble '…' 'working'
+            } else {
+                Set-StatusBubble '…' 'thinking'
+            }
+            return
+        }
+        if ($null -ne $best -and $best.state -eq 'done') {
+            $script:dockedAgentWasActive = $false
+            $script:dockedDoneUntil = $now + 2800
+            Set-StatusBubble '✓ 完成'
+            return
+        }
+        if ($script:dockedAgentWasActive) {
+            $script:dockedAgentWasActive = $false
+            $script:dockedDoneUntil = $now + 2800
+            Set-StatusBubble '✓ 完成'
+            return
+        }
+        if ($script:dockedDoneUntil -gt $now) {
+            Set-StatusBubble '✓ 完成'
+            return
+        }
+        $script:dockedDoneUntil = 0
+        Set-StatusBubble ''
+    }
+
+    function Update-AgentStatus {
+        if ($script:edgeDocked) {
+            Update-DockedStatusBubble
+            return
+        }
+        if ($script:manualSleep -or $script:dragging -or $script:chatBusy) { return }
+        $now = $script:sw.ElapsedMilliseconds
+        if (($now - $script:lastStatusAt) -lt 800) { return }
+        $script:lastStatusAt = $now
+
+        $best = Get-BestAgentStatus
 
         $state = 'idle'
         $source = ''
@@ -871,7 +807,7 @@ try {
         }
 
         if ($kind -eq 'working') {
-            if ($SKINS[$script:skin].Kind -eq 'static') { Set-AgentOverlay 'working' } else { Set-AgentOverlay '' }
+            Set-AgentOverlay ''
             if ($script:animKey -in @('idle', 'thinking', 'typing', 'typing-homework', 'eyes-close', 'eyes-closed', 'wakeup', 'doze', 'waiting')) {
                 if ($script:animKey -ne 'typing') { Set-Animation 'typing' $true }
             }
@@ -886,17 +822,14 @@ try {
                 Set-Animation 'eyes-close' $false 'doze'
             }
         } elseif ($kind -eq 'waiting') {
-            if ($SKINS[$script:skin].Kind -ne 'anim') { Set-StatusBubble '？' }
             Set-AgentOverlay 'waiting'
             if ($script:animKey -in @('idle', 'thinking', 'typing', 'typing-homework', 'eyes-close', 'eyes-closed', 'wakeup', 'doze', 'waiting')) {
-                $pose = if ($SKINS[$script:skin].Kind -eq 'static') { 'waiting' } else { 'idle' }
-                if ($script:animKey -ne $pose) { Set-Animation $pose $true }
+                if ($script:animKey -ne 'idle') { Set-Animation 'idle' $true }
             }
         } elseif ($kind -ne '') {
             Set-AgentOverlay $kind
             if ($script:animKey -in @('idle', 'thinking', 'typing', 'typing-homework', 'eyes-close', 'eyes-closed', 'wakeup', 'doze', 'waiting')) {
-                $pose = if ($SKINS[$script:skin].Kind -eq 'static') { 'thinking' } else { 'idle' }
-                if ($script:animKey -ne $pose) { Set-Animation $pose $true }
+                if ($script:animKey -ne 'idle') { Set-Animation 'idle' $true }
             }
         } else {
             Set-AgentOverlay ''
@@ -989,11 +922,7 @@ try {
             param($s, $e)
             Exit-EdgeDock
             $script:lastInput = $script:sw.ElapsedMilliseconds
-            if ($SKINS[$script:skin].Kind -eq 'static') {
-                Set-Animation 'happy' $false 'idle'
-            } else {
-                Set-Animation 'tickle' $false 'idle'
-            }
+            Set-Animation 'tickle' $false 'idle'
         })
     $menu.Items.Add($miPet) | Out-Null
 
@@ -1014,23 +943,6 @@ try {
     })
     $miWake.Add_Click({ param($s, $e) if ($script:edgeDocked) { Exit-EdgeDock -Animate } else { Wake-Pet } })
     $menu.Items.Add($miWake) | Out-Null
-
-    $miSkin = New-Object System.Windows.Controls.MenuItem
-    $miSkin.Header = '换形象'
-    foreach ($k in @('whale', 'claude', 'codex', 'kimi', 'minimax')) {
-        $mi = New-Object System.Windows.Controls.MenuItem
-        $mi.Header = $SKINS[$k].Name
-        $mi.Tag = $k
-        $mi.IsCheckable = $true
-        $mi.IsChecked = ($k -eq $script:skin)
-        $mi.Add_Click({
-                param($s, $e)
-                Apply-Skin ([string]$s.Tag) $true
-                Update-SkinMenu
-            })
-        [void]$miSkin.Items.Add($mi)
-    }
-    $menu.Items.Add($miSkin) | Out-Null
 
     $menu.Items.Add((New-Object System.Windows.Controls.Separator)) | Out-Null
 
@@ -1059,22 +971,6 @@ try {
     $menu.Items.Add($miQuit) | Out-Null
 
     $petLayer.ContextMenu = $menu
-
-    function Update-SkinMenu {
-        foreach ($item in $miSkin.Items) {
-            $item.IsChecked = ([string]$item.Tag -eq $script:skin)
-        }
-        $miSleep.IsEnabled = $true
-        $miWake.IsEnabled = $true
-
-        switch ($script:skin) {
-            'claude' { $miLaunch.Header = '启动 Claude Code' }
-            'codex'  { $miLaunch.Header = '启动 ChatGPT' }
-            'kimi' { $miLaunch.Header = '打开 Kimi' }
-            'minimax' { $miLaunch.Header = '打开 MiniMax' }
-            default  { $miLaunch.Header = '启动 DSH' }
-        }
-    }
 
     # ------------------------------------------------------------------- timer
     $timer = New-Object System.Windows.Threading.DispatcherTimer
@@ -1113,8 +1009,7 @@ try {
             Stop-ChatOnExit
         })
 
-    Apply-Skin $initialSkin $false
-    Update-SkinMenu
+    Set-Animation 'idle' $true
     if ($OpenChat) {
         $win.Add_Loaded({ Show-ChatWindow })
     }

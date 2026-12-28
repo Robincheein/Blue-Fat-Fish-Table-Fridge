@@ -19,7 +19,8 @@ $script:skin = 'whale'
 $script:sw = [Diagnostics.Stopwatch]::StartNew()
 function Set-Animation($Key) { $script:animKey = $Key }
 function Set-AgentOverlay {}
-function Set-StatusBubble {}
+$script:statusBubbleCalls = @()
+function Set-StatusBubble($Text, $IconKind = '') { if ($null -ne $Text) { $script:statusBubbleCalls += [string]$Text } }
 function Clamp-ToScreen {}
 function Save-PetState {}
 function Wake-Pet { throw 'Chat tried to pull pet out of the edge' }
@@ -50,6 +51,7 @@ try {
     $before = $bar.Top + $bar.Height
     Set-ChatBusy $true
     Assert-Chat ($script:floatThinking.Visibility -eq 'Visible' -and $script:edgeDocked) 'thinking stays docked'
+    Assert-Chat ($script:statusBubbleCalls -contains '…') 'thinking status bubble while docked'
     Set-ChatBusy $false
     Show-ChatAssistantReply @('今天辛苦啦。','先喝口水吧。','我还在。')
     $one = $script:chatBubble.Height

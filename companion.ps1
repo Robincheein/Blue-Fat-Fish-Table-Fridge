@@ -122,9 +122,12 @@ function Start-FishRequest {
     try {
         $req.Memory = Read-FishMemory
         $req.Resume = $req.Memory.Session
-        $req.Prompt = (New-ChatSystemPrompt -Companion) + [Environment]::NewLine +
-            '陪伴线索（只供参考，勿照念或主动复述隐私）：' + (Format-FishProfile $req.Memory) +
-            [Environment]::NewLine + '本轮用户消息：' + $Content
+        $req.Prompt = (New-ChatSystemPrompt -Companion)
+        $profile = Format-FishProfile $req.Memory
+        if ($profile) {
+            $req.Prompt += [Environment]::NewLine + '你记得的小事（自然用上就好，不要逐条念出来）：' + $profile
+        }
+        $req.Prompt += [Environment]::NewLine + '用户刚刚说：' + $Content
         Start-FishProcess $req
         return $req
     } catch {

@@ -38,7 +38,28 @@ try {
     $b = [Windows.Markup.XamlReader]::Parse($script:ChatXaml)
     $w = [Windows.Markup.XamlReader]::Parse($script:ChatSettingsXaml)
     Assert-Fish ($b.FindName('FileStrip') -and $w.FindName('UseDsh')) 'WPF controls'
+    $selfCorrection = '["来，把头靠过来，咕噜。","先歇两分钟吧。"]' + [Environment]::NewLine +
+        '第二条我说错了，像在指挥你。改一下：' + '["来，把头靠过来，咕噜。","先歇两分钟吧。"]'
+    $fixed = @(ConvertTo-ChatReplyMessages $selfCorrection)
+    Assert-Fish ($fixed.Count -eq 2 -and ($fixed -join '|') -notmatch '说错|\["') 'self-correcting reply uses the final array'
+    $noBlank = @(ConvertTo-ChatReplyMessages "第一条`n`n`n第二条")
+    Assert-Fish ($noBlank.Count -eq 2 -and ($noBlank -join '') -notmatch "`n`n") 'blank lines between sentences are split and removed'
+    Assert-Fish ((Get-ChatDefaultPersona) -match '本鱼' -and (Get-ChatDefaultPersona) -notmatch '不 PUA') 'default persona is the playful fish card'
     Ensure-ChatDataDir
+    $legacyHashes = $script:ChatLegacyPersonaHashes
+    try {
+        $legacy = '旧版默认人设'
+        $script:ChatLegacyPersonaHashes = @((Get-ChatPersonaHash $legacy))
+        [IO.File]::WriteAllText($script:ChatPersonaPath, $legacy)
+        Ensure-ChatPersonaStorage
+        Assert-Fish ((Get-Content $script:ChatPersonaPath -Raw -Encoding UTF8) -match '本鱼') 'untouched legacy persona upgrades to the new default'
+        [IO.File]::WriteAllText($script:ChatPersonaPath, '我的自定义人设')
+        $script:ChatLegacyPersonaHashes = @()
+        Ensure-ChatPersonaStorage
+        Assert-Fish ((Get-Content $script:ChatPersonaPath -Raw -Encoding UTF8).Trim() -eq '我的自定义人设') 'edited persona is preserved'
+    } finally {
+        $script:ChatLegacyPersonaHashes = $legacyHashes
+    }
     $settings = Read-ChatSettings
     Assert-Fish ($settings.Provider -eq 'dsh') 'new settings use DSH'
     [IO.File]::WriteAllText($script:ChatSettingsPath,'{"version":1,"model":"old-model"}')

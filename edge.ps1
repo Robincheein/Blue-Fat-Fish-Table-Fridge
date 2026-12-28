@@ -152,6 +152,7 @@ function Exit-EdgeDock {
     if ($script:animKey -ne 'idle') { Set-Animation 'idle' $true }
     Clamp-ToScreen
     if ($script:chatBubbleOpen) { Update-ChatBubblePosition }
+    Set-StatusBubble ''
     Save-PetState
 }
 

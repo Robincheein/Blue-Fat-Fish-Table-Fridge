@@ -56,8 +56,6 @@ try {
         'dsh-status.ps1',
         'chat-bubble.xaml',
         'persona.md',
-        'portrait-motion.ps1',
-        'portrait-actions.ps1',
         'claude-status.ps1',
         'install-claude-hooks.ps1',
         'launch.vbs',
@@ -86,7 +84,6 @@ try {
     Get-ChildItem -LiteralPath $assetRoot -Recurse -File | ForEach-Object {
         $relative = $_.FullName.Substring($root.Length + 1)
         if ($relative -match '(^|\\)sources(\\|$)') { return }
-        if ($relative -match '^assets\\qwen-girl\\') { return }
         if ($_.Name -match '-(source|generated-original|before-approved-v2)\.png$') { return }
         if ($_.Name -match '-draft-') { return }
         if ($_.Extension -notin @('.png', '.json', '.ttf', '.txt')) { return }
@@ -116,7 +113,8 @@ try {
 --------
 - 和大肥鱼聊天：贴边也能聊天。点击「记录」展开本次对话，「气泡」切回小输入条
 - 设置…：切换 DSH / API，编辑人设，查看和清除陪伴画像
-- 启动 DSH / 摸头 / 换形象 / 睡觉 / 退出
+- 启动 DSH / 摸头 / 睡觉 / 退出
+- 贴在屏幕左右边缘时，思考/完成和聊天请求也会冒小状态气泡
 
 聊天设置
 --------
@@ -205,9 +203,20 @@ API 模式的对话内容会发送到你配置的 API，大肥鱼在聊天里只
     if (-not (Test-Path -LiteralPath $dist)) {
         New-Item -ItemType Directory -Path $dist -Force | Out-Null
     }
-    # Preserve pet-state.json and any local files. Zip only the clean staged payload.
+    # Keep only local user state; old packaged files must not linger in the
+    # portable folder after characters/modules are removed.
     if (-not (Test-Path -LiteralPath $portable)) {
         New-Item -ItemType Directory -Path $portable -Force | Out-Null
+    } else {
+        $portableStatePath = Join-Path $portable 'pet-state.json'
+        $savedPortableState = $null
+        if (Test-Path -LiteralPath $portableStatePath -PathType Leaf) {
+            $savedPortableState = [IO.File]::ReadAllBytes($portableStatePath)
+        }
+        Get-ChildItem -LiteralPath $portable -Force | Remove-Item -Recurse -Force
+        if ($null -ne $savedPortableState) {
+            [IO.File]::WriteAllBytes($portableStatePath, $savedPortableState)
+        }
     }
 
     Copy-Item -Path (Join-Path $stage '*') -Destination $portable -Recurse -Force
