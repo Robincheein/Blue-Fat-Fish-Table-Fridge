@@ -1280,8 +1280,12 @@ function Add-ChatMessage {
     } else {
         $textBlock.Text = $Text
     }
-    if ($isAssistant -and -not $NoHistory) {
-        Add-FloatReply -Text $Text -SourceText $textBlock -Menu $copyMenu -Notice:$Error
+    if (-not $NoHistory) {
+        if ($isAssistant) {
+            Add-FloatReply -Text $Text -SourceText $textBlock -Menu $copyMenu -Notice:$Error
+        } else {
+            Add-FloatReply -Role 'user' -Text $Text -Menu $copyMenu
+        }
     }
     $bubble.ToolTip = ''
     Scroll-ChatToBottom
@@ -2083,9 +2087,9 @@ function Send-ChatMessage {
         }
         $script:chatInput.Text = ''
         Set-FishFiles @()
-        Add-ChatMessage -Role 'user' -Text $display
         $script:chatRequest = $request
         Set-ChatBusy $true
+        Add-ChatMessage -Role 'user' -Text $display
         Add-ChatSparkleBurst
         try {
             Touch-ChatPet

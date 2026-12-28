@@ -21,7 +21,7 @@ The source version still works through `launch.vbs` or `pet.ps1`.
 
 Right-click the pet and choose **和大肥鱼聊天**. A docked pet stays at the edge, with the editor on the inner side of the screen.
 
-- The compact editor is about 356 × 52 device-independent pixels. Up to three replies float above it. They fade after 16 seconds. Hover to keep them visible or scroll through longer replies.
+- The compact editor is about 356 × 52 device-independent pixels. Up to three replies float above it: 大肥鱼 on the left and your own messages on the right. They fade after 60 seconds. Hover to keep them visible or scroll through longer replies.
 - Choose **记录** to open the resizable transcript and settings. Choose **气泡** to return to the compact view. The two views share the same draft, attachments and session.
 - New installations use the local DSH CLI. Existing API users can select DSH in Settings. Install a CLI supporting headless JSON and session resumption. The pet uses DSH authentication and quota. It starts one dedicated session and reuses its ID across launches. The visible chat starts fresh on launch.
 - The pet processes explicit nickname, preference and support cues in typed messages after successful DSH replies. Mood hints expire after 24 hours. Windows DPAPI protects the profile and session ID in %LOCALAPPDATA%\DafeiyuPet\companion.dat. Resetting the profile starts a fresh conversation and leaves the original DSH history intact.

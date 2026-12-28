@@ -52,7 +52,16 @@ try {
     Assert-Chat ($script:floatThinking.Visibility -eq 'Visible' -and $script:edgeDocked) 'thinking stays docked'
     Assert-Chat (@($script:overlayCalls | Where-Object { $_.Kind -eq 'thinking' -and $_.NoWake }).Count -gt 0) 'thinking overlay stays docked'
     Set-ChatBusy $false
+    Add-ChatMessage -Role 'user' -Text '今天有点累'
+    $userCard = $script:floatReplies.Children[$script:floatReplies.Children.Count - 1]
+    $linger = $script:floatUntil - $script:sw.ElapsedMilliseconds
+    Assert-Chat ($userCard.Tag -eq 'user' -and $userCard.HorizontalAlignment -eq 'Right') 'user bubble on the right'
+    Assert-Chat ($linger -gt 59000) 'floating bubbles stay longer'
     Show-ChatAssistantReply @('今天辛苦啦。','先喝口水吧。','我还在。')
+    $assistantCard = $script:floatReplies.Children[1]
+    Assert-Chat ($assistantCard.Tag -eq 'assistant' -and $assistantCard.HorizontalAlignment -eq 'Left') 'assistant bubble on the left'
+    $null = Get-ChatBubblePlacement
+    Assert-Chat ($userCard.HorizontalAlignment -eq 'Right' -and $assistantCard.HorizontalAlignment -eq 'Left') 'bubble alignment follows the sender'
     $one = $script:chatBubble.Height
     Show-Next-ChatReply
     $two = $script:chatBubble.Height
@@ -85,5 +94,5 @@ try {
     Stop-ChatRequest
     Assert-Chat ($script:edgeDocked -and -not $script:chatBusy) 'cancel stays docked'
     foreach ($i in 1..3) { Add-ChatMessage -Role assistant -Text ('长回复' * 26) }
-    Assert-Chat ($script:floatScroll.Height -eq 236 -and $script:floatReplies.Children.Count -eq 3) 'long replies scroll with bounded height'
+    Assert-Chat ($script:floatScroll.Height -eq 236 -and $script:floatReplies.Children.Count -eq 4) 'long replies scroll with bounded height'
 } finally { Stop-ChatRuntime }
