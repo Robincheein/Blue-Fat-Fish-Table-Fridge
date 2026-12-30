@@ -35,7 +35,6 @@ $claudeStatusPath = Join-Path $petStatusDir 'claude-status.json'
 
 $SKINS = @{
     whale = @{
-        Name = '大肥鱼'
         W    = [math]::Round(301 * $Scale)
         H    = [math]::Round(288 * $Scale)
         ImgH = [math]::Round(288 * $Scale)
@@ -244,9 +243,9 @@ try {
             )
             if ($dsh) { Start-Terminal "& '$dsh'" $workDir; return }
 
-            [System.Windows.MessageBox]::Show('没找到 DSH 入口（dst / web / desktop / dsh）。', '大肥鱼桌宠', 'OK', 'Warning') | Out-Null
+            [System.Windows.MessageBox]::Show('没找到 DSH 入口（dst / web / desktop / dsh）。', ((Get-ChatPetName) + '桌宠'), 'OK', 'Warning') | Out-Null
         } catch {
-            [System.Windows.MessageBox]::Show("启动失败：$($_.Exception.Message)", '大肥鱼桌宠', 'OK', 'Warning') | Out-Null
+            [System.Windows.MessageBox]::Show("启动失败：$($_.Exception.Message)", ((Get-ChatPetName) + '桌宠'), 'OK', 'Warning') | Out-Null
         }
     }
 
@@ -281,17 +280,7 @@ try {
     $script:overlayFrame = 0
     $script:overlayDeadline = 0
 
-    function Load-Bitmap {
-        param([string]$path)
-
-        $bmp = New-Object System.Windows.Media.Imaging.BitmapImage
-        $bmp.BeginInit()
-        $bmp.CacheOption = [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad
-        $bmp.UriSource = New-Object System.Uri($path)
-        $bmp.EndInit()
-        $bmp.Freeze()
-        return $bmp
-    }
+    . (Join-Path $root 'animation.ps1')
 
     $script:overlayFrames = @{}
     $script:overlayDurs = @{}
@@ -306,7 +295,8 @@ try {
         $script:overlayFrames[$k] = $frames
 
         $durs = @()
-        foreach ($fr in $timings.$srcKey) { $durs += [int]$fr.dur }
+        foreach ($fr in $timings.$srcKey) { $durs += [Math]::Max(1, [int]$fr.dur) }
+        while ($durs.Count -lt $frames.Count) { $durs += 200 }
         $script:overlayDurs[$k] = $durs
     }
 
@@ -325,99 +315,12 @@ try {
     $codeImg.Height = [math]::Round(70 * $Scale)
     $codeImg.Margin = New-Object System.Windows.Thickness -ArgumentList @([math]::Round(195 * $Scale), [math]::Round(5 * $Scale), 0, 0)
 
-    function Get-AnimationFrames {
-        param([string]$key)
-
-        $cacheKey = $script:skin + '/' + $key
-        if ($script:frameCache.ContainsKey($cacheKey)) {
-            return $script:frameCache[$cacheKey]
-        }
-
-        $list = New-Object System.Collections.ArrayList
-        $entries = $timings.$key
-        if ($null -eq $entries) { $key = 'idle'; $entries = $timings.'idle' }
-        foreach ($f in $entries) {
-            $path = Join-Path (Join-Path $assetRoot $key) $f.file
-            [void]$list.Add([pscustomobject]@{ Img = (Load-Bitmap $path); Dur = [int]$f.dur })
-        }
-
-        $script:frameCache[$cacheKey] = $list
-        return $list
-    }
-
-    function Set-Animation {
-        param(
-            [string]$key,
-            [bool]$loop = $true,
-            [string]$after = 'idle'
-        )
-
-        $frames = Get-AnimationFrames $key
-        $script:actionStartedAt = $script:sw.ElapsedMilliseconds
-        $script:animKey = $key
-        $script:frames = $frames
-        $script:frame = 0
-        $script:loop = $loop
-        $script:after = $after
-        $img.Source = $frames[0].Img
-        $script:deadline = $script:sw.ElapsedMilliseconds + $frames[0].Dur
-
-        if ($key -eq 'idle' -and $loop) {
-            $script:nextVariation = $script:sw.ElapsedMilliseconds + (Get-Random -Minimum 14000 -Maximum 34000)
-        }
-    }
-
     function Wake-Pet {
         Exit-EdgeDock
         $script:manualSleep = $false
         $script:lastInput = $script:sw.ElapsedMilliseconds
         if ($script:animKey -in @('sleeping','doze','eyes-closed')) {
             Set-Animation 'waking' $false 'idle'
-        }
-    }
-
-    function Update-Animation {
-        $now = $script:sw.ElapsedMilliseconds
-        if ($script:edgeDocked) {
-            Update-EdgeDock $now
-            if ($script:edgeTurn) { return }
-        }
-
-        $script:bob.X = 0
-        $script:bob.Y = 0
-
-        if ($null -eq $script:frames) { return }
-
-        if ($now -ge $script:deadline) {
-            $script:frame++
-            if ($script:frame -ge $script:frames.Count) {
-                if ($script:loop) {
-                    $script:frame = 0
-                } else {
-                    Set-Animation $script:after $true
-                    return
-                }
-            }
-            $f = $script:frames[$script:frame]
-            $img.Source = $f.Img
-            $script:deadline = $now + $f.Dur
-        }
-
-        $now = $script:sw.ElapsedMilliseconds
-
-        if ($script:edgeDocked -or $script:chatBusy -or $script:dragging) { return }
-        if ($script:agentState -eq 'idle' -and
-            $script:animKey -eq 'idle' -and $script:loop -and $now -ge $script:nextVariation) {
-            $pick = @('idle-look', 'idle-spout', 'swim', 'music') | Get-Random
-            Set-Animation $pick $false 'idle'
-            $script:nextVariation = $now + (Get-Random -Minimum 16000 -Maximum 38000)
-            return
-        }
-
-        if ($script:agentState -eq 'idle' -and
-            $script:animKey -ne 'sleeping' -and $script:animKey -ne 'waking' -and
-            (($now - $script:lastInput) -gt 180000)) {
-            Set-Animation 'sleeping' $true
         }
     }
 
@@ -477,32 +380,11 @@ try {
         if ($null -ne $src) {
             $script:overlayKind = $kind
             $script:overlayFrame = 0
-            $script:overlayDeadline = 0
+            $script:overlayDeadline = $script:sw.ElapsedMilliseconds + $script:overlayDurs[$kind][0]
+            if ($src.Count -gt 1 -and $script:motionTimer.Interval.TotalMilliseconds -gt $script:overlayDurs[$kind][0]) {
+                $script:motionTimer.Interval = [TimeSpan]::FromMilliseconds($script:overlayDurs[$kind][0])
+            }
         }
-    }
-
-    function Update-OverlayAnimation {
-
-        $kind = $script:overlayKind
-        if ($kind -ne 'thinking' -and $kind -ne 'working') { return }
-
-        $frames = $script:overlayFrames[$kind]
-        $durs = $script:overlayDurs[$kind]
-        if ($null -eq $frames -or $frames.Count -eq 0) { return }
-        if ($frames.Count -le 1) { return }
-
-        $now = $script:sw.ElapsedMilliseconds
-        if ($now -lt $script:overlayDeadline) { return }
-
-        $script:overlayFrame++
-        if ($script:overlayFrame -ge $frames.Count) { $script:overlayFrame = 0 }
-
-        if ($kind -eq 'working') { $codeImg.Source = $frames[$script:overlayFrame] }
-        else { $thoughtImg.Source = $frames[$script:overlayFrame] }
-
-        $d = 200
-        if ($script:overlayFrame -lt $durs.Count) { $d = $durs[$script:overlayFrame] }
-        $script:overlayDeadline = $now + $d
     }
 
     . (Join-Path $root 'dsh-status.ps1')
@@ -526,18 +408,6 @@ try {
         }
     }
 
-    function Get-ActivityKind {
-        param([string]$state, [string]$tool, [string]$file)
-
-        if ($state -eq 'thinking') { return 'thinking' }
-        if ($state -ne 'working') { return '' }
-
-        $all = ($tool + ' ' + $file).ToLowerInvariant()
-        if ($all -match 'web_fetch|web_search|webfetch|websearch|fetch|http://|https://') { return 'web' }
-        if ($all -match '\.(md|mdx|markdown|txt|rst|docx?|pdf)') { return 'docs' }
-        return 'working'
-    }
-
     function Get-BestAgentStatus {
         $best = $null
         foreach ($s in @((Get-DshStatus), (Get-ClaudeStatus))) {
@@ -556,26 +426,20 @@ try {
             Set-AgentOverlay '' -NoWake
             return
         }
-        if ($script:chatBusy) {
-            Set-AgentOverlay 'thinking' -NoWake
-            return
-        }
-
         $best = Get-BestAgentStatus
-        if ($null -ne $best) {
-            if ($best.state -eq 'waiting') { Set-AgentOverlay 'waiting' -NoWake; return }
-            if ($best.state -eq 'working') { Set-AgentOverlay 'working' -NoWake; return }
-            if ($best.state -eq 'thinking') { Set-AgentOverlay 'thinking' -NoWake; return }
-        }
-        Set-AgentOverlay '' -NoWake
+        $kind = Get-ActivityKind $best.state $best.tool $best.file
+        if ($kind -eq 'task') { $kind = 'thinking' }
+        if ($kind -notin 'waiting','working','thinking','web','docs') { $kind = '' }
+        Set-AgentOverlay $kind -NoWake
     }
 
     function Update-AgentStatus {
+        if ($script:chatBusy) { Update-ChatPetMotion; return }
         if ($script:edgeDocked) {
             Update-DockedAgentOverlay
             return
         }
-        if ($script:manualSleep -or $script:dragging -or $script:chatBusy) { return }
+        if ($script:manualSleep -or $script:dragging) { return }
         $now = $script:sw.ElapsedMilliseconds
         if (($now - $script:lastStatusAt) -lt 800) { return }
         $script:lastStatusAt = $now
@@ -626,23 +490,20 @@ try {
 
             if ($state -eq 'thinking' -or $state -eq 'working') {
                 $script:doneUntil = 0
-                Set-AgentOverlay $state
-                if ($script:animKey -in @('idle', 'thinking', 'typing', 'typing-homework', 'eyes-close', 'eyes-closed', 'wakeup', 'doze', 'waiting')) {
-                    Set-Animation 'idle' $true
-                }
+                # The activity branch below selects the final pose and overlay.
                 $script:lastInput = $now
             } elseif ($state -eq 'done') {
                 Set-AgentOverlay ''
                 $script:doneUntil = $now + 3200
                 if ($null -ne $best) { $script:doneEventTs = $best.ts } else { $script:doneEventTs = $now }
-                if ($script:animKey -in @('idle', 'thinking', 'typing', 'typing-homework', 'eyes-close', 'eyes-closed', 'wakeup', 'doze', 'waiting')) {
+                if ($script:animKey -in @('idle', 'thinking', 'typing', 'building', 'typing-homework', 'eyes-close', 'eyes-closed', 'wakeup', 'doze', 'waiting')) {
                     $doneAnim = @('happy', 'thumbs-up') | Get-Random
                     Set-Animation $doneAnim $false 'idle'
                 }
             } else {
                 Set-AgentOverlay ''
                 $script:doneUntil = 0
-                if ($script:animKey -in @('idle', 'thinking', 'typing', 'typing-homework', 'eyes-close', 'eyes-closed', 'wakeup', 'doze', 'waiting')) {
+                if ($script:animKey -in @('idle', 'thinking', 'typing', 'building', 'typing-homework', 'eyes-close', 'eyes-closed', 'wakeup', 'doze', 'waiting')) {
                     Set-Animation 'idle' $true
                 }
             }
@@ -691,27 +552,27 @@ try {
 
         if ($kind -eq 'working') {
             Set-AgentOverlay ''
-            if ($script:animKey -in @('idle', 'thinking', 'typing', 'typing-homework', 'eyes-close', 'eyes-closed', 'wakeup', 'doze', 'waiting')) {
+            if ($script:animKey -in @('idle', 'thinking', 'typing', 'building', 'typing-homework', 'eyes-close', 'eyes-closed', 'wakeup', 'doze', 'waiting')) {
                 if ($script:animKey -ne 'typing') { Set-Animation 'typing' $true }
             }
-        } elseif ($kind -eq 'docs') {
-            Set-AgentOverlay 'docs'
-            if ($script:animKey -in @('idle', 'thinking', 'typing', 'typing-homework', 'eyes-close', 'eyes-closed', 'wakeup', 'doze', 'waiting')) {
-                if ($script:animKey -ne 'typing-homework') { Set-Animation 'typing-homework' $true }
+        } elseif ($kind -eq 'task') {
+            Set-AgentOverlay ''
+            if ($script:animKey -in @('idle', 'thinking', 'typing', 'building', 'typing-homework', 'doze')) {
+                Set-Animation 'building' $true
             }
         } elseif ($kind -eq 'rice' -or $kind -eq 'fish') {
             Set-AgentOverlay $kind
-            if ($script:animKey -in @('idle', 'thinking', 'typing', 'typing-homework')) {
+            if ($script:animKey -in @('idle', 'thinking', 'typing', 'building', 'typing-homework')) {
                 Set-Animation 'eyes-close' $false 'doze'
             }
         } elseif ($kind -eq 'waiting') {
             Set-AgentOverlay 'waiting'
-            if ($script:animKey -in @('idle', 'thinking', 'typing', 'typing-homework', 'eyes-close', 'eyes-closed', 'wakeup', 'doze', 'waiting')) {
+            if ($script:animKey -in @('idle', 'thinking', 'typing', 'building', 'typing-homework', 'eyes-close', 'eyes-closed', 'wakeup', 'doze', 'waiting')) {
                 if ($script:animKey -ne 'idle') { Set-Animation 'idle' $true }
             }
         } elseif ($kind -ne '') {
             Set-AgentOverlay $kind
-            if ($script:animKey -in @('idle', 'thinking', 'typing', 'typing-homework', 'eyes-close', 'eyes-closed', 'wakeup', 'doze', 'waiting')) {
+            if ($script:animKey -in @('idle', 'thinking', 'typing', 'building', 'typing-homework', 'eyes-close', 'eyes-closed', 'wakeup', 'doze', 'waiting')) {
                 if ($script:animKey -ne 'idle') { Set-Animation 'idle' $true }
             }
         } else {
@@ -788,13 +649,13 @@ try {
     $menu.Items.Add($miLaunch) | Out-Null
 
     $miChat = New-Object System.Windows.Controls.MenuItem
-    $miChat.Header = '和大肥鱼聊天'
+    Update-ChatPetName
     $miChat.Add_Click({
             param($s, $e)
             try { Show-ChatWindow }
             catch {
                 Write-ChatLog ('打开聊天窗失败: ' + $_.Exception.Message)
-                [System.Windows.MessageBox]::Show("聊天窗没打开：$($_.Exception.Message)", '大肥鱼桌宠', 'OK', 'Warning') | Out-Null
+                [System.Windows.MessageBox]::Show("聊天窗没打开：$($_.Exception.Message)", ((Get-ChatPetName) + '桌宠'), 'OK', 'Warning') | Out-Null
             }
         })
     $menu.Items.Add($miChat) | Out-Null
@@ -841,7 +702,7 @@ try {
             try { Show-ChatSettingsWindow }
             catch {
                 Write-ChatLog ('打开设置窗失败: ' + $_.Exception.Message)
-                [System.Windows.MessageBox]::Show("设置窗没打开：$($_.Exception.Message)", '大肥鱼桌宠', 'OK', 'Warning') | Out-Null
+                [System.Windows.MessageBox]::Show("设置窗没打开：$($_.Exception.Message)", ((Get-ChatPetName) + '桌宠'), 'OK', 'Warning') | Out-Null
             }
         })
     $menu.Items.Add($miSettings) | Out-Null
@@ -856,17 +717,17 @@ try {
     $petLayer.ContextMenu = $menu
 
     # ------------------------------------------------------------------- timer
-    $timer = New-Object System.Windows.Threading.DispatcherTimer
-    $timer.Interval = [TimeSpan]::FromMilliseconds(30)
-    $timer.Add_Tick({ param($s, $e) Update-Animation })
+    $script:motionTimer = [Windows.Threading.DispatcherTimer]::new()
+    $script:motionTimer.Interval = [TimeSpan]::FromMilliseconds(16)
+    $script:motionTimer.Add_Tick({ Update-PetMotion })
 
     $statusTimer = New-Object System.Windows.Threading.DispatcherTimer
     $statusTimer.Interval = [TimeSpan]::FromMilliseconds(1000)
-    $statusTimer.Add_Tick({ param($s, $e) Update-AgentStatus })
-
-    $overlayTimer = New-Object System.Windows.Threading.DispatcherTimer
-    $overlayTimer.Interval = [TimeSpan]::FromMilliseconds(80)
-    $overlayTimer.Add_Tick({ param($s, $e) Update-OverlayAnimation })
+    $statusTimer.Add_Tick({
+        $pollStart = $script:sw.ElapsedMilliseconds
+        Update-AgentStatus
+        $script:lastAgentPollMs = $script:sw.ElapsedMilliseconds - $pollStart
+    })
 
     $win.Add_Loaded({
             param($s, $e)
@@ -877,18 +738,16 @@ try {
             }
             Clamp-ToScreen
             if ($st.Docked) { Enter-EdgeDock $st.DockSide -Restore }
-            $timer.Start()
+            $script:motionTimer.Start()
             $statusTimer.Start()
-            $overlayTimer.Start()
             Update-AgentStatus
         })
 
     $win.Add_Closing({
             param($s, $e)
             Save-PetState
-            $timer.Stop()
+            $script:motionTimer.Stop()
             $statusTimer.Stop()
-            $overlayTimer.Stop()
             Stop-ChatOnExit
         })
 

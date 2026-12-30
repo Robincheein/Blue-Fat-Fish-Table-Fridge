@@ -24,7 +24,7 @@ function Lock-FishSession {
     [void][IO.Directory]::CreateDirectory($script:FishDir)
     try {
         return [IO.File]::Open((Join-Path $script:ChatDataDir 'companion.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
-    } catch { throw '另一只大肥鱼正在聊天，等她说完再试。' }
+    } catch { throw '另一个聊天窗口正在回复，等她说完再试。' }
 }
 
 function Read-FishMemory {
@@ -114,15 +114,18 @@ function Stop-FishProcess {
 }
 
 function Start-FishRequest {
-    param([string]$Text, [string]$Content)
+    param([string]$Text, [string]$Content, [switch]$Computer)
     $cli = Resolve-FishCli
     if (-not $cli) { throw '没有找到 DSH 命令行。请安装 DSH 并重启桌宠。' }
     $lock = Lock-FishSession
-    $req = @{ IsDsh = $true; Cli = $cli; Lock = $lock; Text = $Text }
+    $req = @{ IsDsh = $true; Cli = $cli; Lock = $lock; Text = $Text; Steps = 0 }
     try {
         $req.Memory = Read-FishMemory
         $req.Resume = $req.Memory.Session
-        $req.Prompt = (New-ChatSystemPrompt -Companion)
+        if ($Computer) { $req.Ticket = [guid]::NewGuid().ToString('N').Substring(0,12) }
+        $req.Prompt = New-ChatSystemPrompt -Companion -Ticket $req.Ticket
+        if ($req.Ticket) { $req.Prompt += [Environment]::NewLine + (Get-FishComputerPrompt $req.Ticket) }
+        $req.Prompt += [Environment]::NewLine + '这是新一轮对话。当前没有等待返回的电脑操作。历史里的命令只是提案。没有收到对应结果，就不能声称已经执行、正在读取或稍后会自动返回。用户要求重试时按本轮权限重新提出操作。'
         $profile = Format-FishProfile $req.Memory
         if ($profile) {
             $req.Prompt += [Environment]::NewLine + '你记得的小事（自然用上就好，不要逐条念出来）：' + $profile
@@ -154,6 +157,8 @@ function Read-FishEvents {
 
 function Receive-FishResult {
     param($Request)
+    if ($Request.Phase -eq 'review') { Update-FishAutoRun $Request; return }
+    if ($Request.Phase -eq 'running') { return Receive-FishCommand $Request }
     $p = $Request.Process
     if ($Request.Started.Elapsed.TotalSeconds -gt 150) { throw 'DSH 等待超时，可检查网络和登录状态后重试。' }
     if ($Request.InputTask -and $Request.InputTask.IsCompleted) {
@@ -163,7 +168,7 @@ function Receive-FishResult {
     }
     if (-not $p.HasExited -or -not $Request.Out.IsCompleted -or -not $Request.Err.IsCompleted) { return }
     $ev = Read-FishEvents $Request.Out.Result
-    if ($Request.Resume -and $ev.Missing -and -not $ev.Session) {
+    if (-not $Request.Phase -and $Request.Resume -and $ev.Missing -and -not $ev.Session) {
         Stop-FishProcess $Request
         $Request.Resume = ''
         Start-FishProcess $Request
@@ -173,8 +178,43 @@ function Receive-FishResult {
         ($Request.Resume -and $Request.Resume -ne $ev.Session) -or [string]::IsNullOrWhiteSpace($ev.Text)) {
         throw 'DSH 未能完成这轮对话。请检查 DSH 登录、额度和 headless 版本。'
     }
-    try { Update-FishMemory $Request.Memory $ev.Session $Request.Text }
-    catch { Add-ChatSystemNotice '本轮记忆未能保存，下次可能无法续聊。' }
+    $followup = $Request.Phase -eq 'followup'
+    if (-not $followup) {
+        try { Update-FishMemory $Request.Memory $ev.Session $Request.Text }
+        catch { Add-ChatSystemNotice '本轮记忆未能保存，下次可能无法续聊。' }
+    }
+    if ($Request.Ticket -and (Test-FishComputerEnabled) -and $script:chatBubbleOpen -and
+        -not $Request.Attachments.Count -and $Request.Steps -lt $script:FishMaxSteps) {
+        $action = Read-FishComputerAction $ev.Text $Request.Ticket -Followup:$followup
+        if ($action) {
+            Stop-FishProcess $Request
+            $Request.Ticket = ''
+            $Request.Session = $ev.Session
+            if ($action.App) {
+                $status = Start-FishShortcut $action.App
+                $Request.Steps = 1
+                $Request.Code = $action.App
+                Add-ChatSystemNotice $status
+                Start-FishFollowup $Request @{ launchRequest=$status } -Shortcut
+                return
+            }
+            $Request.Code = $action.Code
+            $Request.Phase = 'review'
+            if ($action.Reason) { Add-ChatMessage -Role assistant -Text $action.Reason }
+            if (Test-FishAutoRun) {
+                $Request.AutoSeconds = $script:FishAutoDelay
+                Set-FishComputerProgress '准备执行'
+                $Request.Started.Restart()
+            } else {
+                Set-FishComputerProgress '等你确认'
+            }
+            return
+        }
+    }
+    if ($ev.Text -match '(?i)"(ticket|powershell)"\s*:' -and $ev.Text.TrimStart() -match '^(?:\x60{3}(?:json)?\s*)?\{') {
+        if ($followup) { throw '没有有效的操作确认，未执行新命令。' }
+        return @{ Ok=$true; Text='这轮只能聊天，没有执行电脑操作。' }
+    }
     return @{ Ok = $true; Text = $ev.Text }
 }
 
@@ -202,16 +242,17 @@ function Set-FishFiles {
         $label.Text = '× ' + $f.Name
         $label.TextTrimming = 'CharacterEllipsis'
         $chip.Content = $label
-        $chip.Style = $script:chatBubble.FindResource('PixelButton')
-        $chip.Background = New-ChatBrush '#AEE8DF'
+        $chip.Style = $script:chatBubble.FindResource('SoftButton')
+        $chip.Height = 24
         $chip.FontSize = 12
         $chip.Padding = '4,1'
         $chip.MaxWidth = 103
-        $chip.Margin = '0,0,6,0'
+        $chip.Margin = '0,0,6,5'
         $chip.ToolTip = '移除 ' + $f.Name + ' · ' + $f.Body.Length + ' 字'
         $chip.Add_Click({ param($sender,$eventArgs) Set-FishFiles @($script:chatFiles | Where-Object { $_ -ne $sender.Tag }) })
         [void]$script:fileStrip.Children.Add($chip)
     }
+    Update-ChatComposerSize
     if (-not $script:chatBusy) { $script:chatSendButton.IsEnabled = ($Files.Count -gt 0 -or $script:chatInput.Text.Trim().Length -gt 0) }
 }
 

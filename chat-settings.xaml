@@ -1,0 +1,229 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="聊天设置" Width="540" Height="682" WindowStyle="None" ResizeMode="NoResize"
+        AllowsTransparency="True" Background="Transparent" WindowStartupLocation="CenterScreen"
+        ShowInTaskbar="False" Topmost="True" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="chat-theme.xaml"/>
+      </ResourceDictionary.MergedDictionaries>
+      <Style x:Key="Card" TargetType="Border">
+        <Setter Property="Background" Value="White"/>
+        <Setter Property="BorderBrush" Value="#D8E6F7"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="16"/>
+        <Setter Property="Padding" Value="16,13"/>
+        <Setter Property="Margin" Value="0,0,0,10"/>
+      </Style>
+      <Style x:Key="FieldLabel" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+      </Style>
+      <Style x:Key="FieldHint" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="LineHeight" Value="18"/>
+        <Setter Property="Foreground" Value="{StaticResource MutedInk}"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="Margin" Value="0,4,0,0"/>
+      </Style>
+      <Style x:Key="Field" TargetType="Border">
+        <Setter Property="CornerRadius" Value="10"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Background" Value="#F6FAFF"/>
+        <Setter Property="BorderBrush" Value="#D6E4F6"/>
+        <Style.Triggers>
+          <Trigger Property="IsKeyboardFocusWithin" Value="True">
+            <Setter Property="BorderBrush" Value="#75A1E8"/>
+          </Trigger>
+        </Style.Triggers>
+      </Style>
+      <Style TargetType="TextBox">
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Padding" Value="9,7"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+        <Setter Property="CaretBrush" Value="{StaticResource OceanBlue}"/>
+        <Setter Property="SelectionBrush" Value="#91BDFF"/>
+      </Style>
+      <Style TargetType="CheckBox">
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Margin" Value="12,0,0,0"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="CheckBox">
+              <Border x:Name="Track" Width="40" Height="23" CornerRadius="12" Background="#A7BBD5">
+                <Ellipse x:Name="Knob" Width="17" Height="17" HorizontalAlignment="Left" Margin="3" Fill="White"/>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                  <Setter TargetName="Track" Property="Background" Value="{StaticResource OceanBlue}"/>
+                  <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="Track" Property="Opacity" Value="0.84"/>
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+    </ResourceDictionary>
+  </Window.Resources>
+
+  <Grid>
+    <Border Background="#38213D6E" CornerRadius="22" Margin="8,9,8,2"/>
+    <Border Style="{StaticResource WindowShell}" Margin="8,6">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="46"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="60"/>
+        </Grid.RowDefinitions>
+        <ContentControl x:Name="SettingsHeader" Template="{StaticResource OceanHeader}" Focusable="False">
+          <DockPanel Margin="14,0,21,0">
+            <Image x:Name="SettingsAvatar" Style="{StaticResource Portrait}"/>
+            <Button x:Name="SettingsCloseButton" Content="&#xE8BB;" Style="{StaticResource HeaderButton}"
+                    ToolTip="关闭设置" DockPanel.Dock="Right" AutomationProperties.Name="关闭设置"/>
+            <TextBlock Text="聊天设置" Style="{StaticResource HeaderTitle}"/>
+          </DockPanel>
+        </ContentControl>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                      PanningMode="VerticalOnly" Margin="0,0,4,0">
+          <StackPanel Margin="15,14,11,0" TextElement.FontFamily="Microsoft YaHei UI">
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <DockPanel>
+                  <TextBlock Text="桌宠名字" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                  <Button x:Name="ResetPetName" DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="恢复默认"
+                          Margin="8,0,0,0" ToolTip="恢复为「大肥鱼」，点保存后生效"/>
+                  <Border Style="{StaticResource Field}">
+                    <TextBox x:Name="PetNameBox" AutomationProperties.Name="桌宠名字" ToolTip="最多 16 个字，留空恢复默认"/>
+                  </Border>
+                </DockPanel>
+                <Border Background="#E3EDFA" Height="1" Margin="0,9"/>
+                <DockPanel>
+                  <CheckBox x:Name="UseDsh" DockPanel.Dock="Right" AutomationProperties.Name="使用本机 DSH 续聊"/>
+                  <StackPanel>
+                    <TextBlock Text="使用本机 DSH 续聊" Style="{StaticResource FieldLabel}"/>
+                    <TextBlock Text="沿用 DSH 的登录和额度，关闭后可填写 API 配置。" Style="{StaticResource FieldHint}"/>
+                  </StackPanel>
+                </DockPanel>
+                <StackPanel x:Name="ComputerPanel">
+                  <Border Background="#E3EDFA" Height="1" Margin="0,11"/>
+                  <DockPanel>
+                    <CheckBox x:Name="ComputerToggle" DockPanel.Dock="Right" AutomationProperties.Name="允许桌宠操作电脑"/>
+                    <StackPanel>
+                      <TextBlock Text="允许桌宠操作电脑" Style="{StaticResource FieldLabel}"/>
+                      <TextBlock Text="常用程序和文件夹可直接打开，其他命令默认逐条确认。" Style="{StaticResource FieldHint}"/>
+                    </StackPanel>
+                  </DockPanel>
+                  <StackPanel>
+                    <StackPanel.Style>
+                      <Style TargetType="StackPanel">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsChecked, ElementName=ComputerToggle}" Value="False">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </StackPanel.Style>
+                    <Border Background="#E3EDFA" Height="1" Margin="0,10"/>
+                    <DockPanel>
+                      <CheckBox x:Name="AutoRunToggle" DockPanel.Dock="Right" AutomationProperties.Name="自动执行并继续"/>
+                      <StackPanel>
+                        <TextBlock Text="自动执行并继续" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Text="倒计时 3 秒后免确认执行，重启后保留。点「停下」可取消。&#10;命令可改删文件或联网，每步最多回传 3000 字输出给 DSH。" Style="{StaticResource FieldHint}"/>
+                      </StackPanel>
+                    </DockPanel>
+                  </StackPanel>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+            <Border x:Name="MemoryPanel" Style="{StaticResource Card}">
+              <StackPanel>
+                <DockPanel>
+                  <Button x:Name="ForgetFish" DockPanel.Dock="Right" Content="清除并换新会话" Style="{StaticResource SoftButton}"
+                          ToolTip="清除本地画像，保留 DSH 里的历史"/>
+                  <TextBlock Text="陪伴记忆" Style="{StaticResource FieldLabel}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <TextBlock Text="记住你的称呼、喜好和陪伴方式，心情只保留一天。" Style="{StaticResource FieldHint}"/>
+                <TextBlock x:Name="MemorySummary" Style="{StaticResource FieldHint}" Foreground="#315DA0"/>
+              </StackPanel>
+            </Border>
+            <Border x:Name="ApiPanel" Style="{StaticResource Card}" Visibility="Collapsed">
+              <StackPanel>
+                <TextBlock Text="API 地址" Style="{StaticResource FieldLabel}"/>
+                <Border Style="{StaticResource Field}" Margin="0,6,0,0">
+                  <TextBox x:Name="SettingsApiUrlBox" AutomationProperties.AutomationId="SettingsApiUrlBox"/>
+                </Border>
+                <TextBlock x:Name="SettingsEndpointText" Style="{StaticResource FieldHint}" Text="使用兼容 Chat Completions 的接口"/>
+                <DockPanel Margin="0,8,0,4">
+                  <Button x:Name="SettingsKeyToggle" DockPanel.Dock="Right" Content="看一眼" Style="{StaticResource SoftButton}" Height="25"/>
+                  <TextBlock Text="API Key" Style="{StaticResource FieldLabel}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <Border Style="{StaticResource Field}">
+                  <Grid>
+                    <PasswordBox x:Name="SettingsKeyBox" Background="Transparent" BorderThickness="0" Padding="9,7" FontSize="13"
+                                 Foreground="{StaticResource Ink}" AutomationProperties.AutomationId="SettingsKeyBox"/>
+                    <TextBox x:Name="SettingsKeyVisible" Visibility="Collapsed" AutomationProperties.AutomationId="SettingsKeyVisible"/>
+                  </Grid>
+                </Border>
+                <TextBlock Text="密钥由当前 Windows 账户加密保存。" Style="{StaticResource FieldHint}"/>
+                <TextBlock Text="模型" Style="{StaticResource FieldLabel}" Margin="0,10,0,5"/>
+                <Border Style="{StaticResource Field}">
+                  <TextBox x:Name="SettingsModelBox" AutomationProperties.AutomationId="SettingsModelBox"/>
+                </Border>
+                <TextBlock Text="工作目录" Style="{StaticResource FieldLabel}" Margin="0,10,0,5"/>
+                <DockPanel>
+                  <Button x:Name="SettingsBrowseButton" DockPanel.Dock="Right" Content="浏览…" Margin="8,0,0,0"
+                          Style="{StaticResource SoftButton}" AutomationProperties.AutomationId="SettingsBrowseButton"/>
+                  <Border Style="{StaticResource Field}">
+                    <TextBox x:Name="SettingsWorkDirBox" AutomationProperties.AutomationId="SettingsWorkDirBox"/>
+                  </Border>
+                </DockPanel>
+                <TextBlock Text="聊天时会把目录摘要和 README 节选交给当前模型。" Style="{StaticResource FieldHint}"/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,8">
+                  <Button x:Name="SettingsPersonaSaveButton" DockPanel.Dock="Right" Content="保存人设"
+                          Style="{StaticResource SoftButton}" AutomationProperties.AutomationId="SettingsPersonaSaveButton"/>
+                  <Button x:Name="SettingsPersonaResetButton" DockPanel.Dock="Right" Content="恢复默认" Margin="0,0,7,0"
+                          Style="{StaticResource SoftButton}" AutomationProperties.AutomationId="SettingsPersonaResetButton"/>
+                  <TextBlock Text="桌宠人设" Style="{StaticResource FieldLabel}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <Border Style="{StaticResource Field}">
+                  <TextBox x:Name="SettingsPersonaBox" Height="110" AcceptsReturn="True" TextWrapping="Wrap"
+                           VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                           AutomationProperties.AutomationId="SettingsPersonaBox"/>
+                </Border>
+                <TextBlock x:Name="SettingsPersonaStatusText" Text="保存后从下一轮聊天生效，留空使用默认人设。" Style="{StaticResource FieldHint}"/>
+              </StackPanel>
+            </Border>
+            <TextBlock Text="消息和附件会交给当前模型。DSH 会在本机保留会话。" Style="{StaticResource FieldHint}" Margin="4,0,4,7"/>
+          </StackPanel>
+        </ScrollViewer>
+        <Border x:Name="SettingsStatusBorder" Visibility="Collapsed" Grid.Row="2" Margin="15,4,15,0"
+                Background="White" CornerRadius="10" BorderThickness="1" Padding="10,7">
+          <TextBlock x:Name="SettingsStatusText" FontFamily="Microsoft YaHei UI" Style="{StaticResource FieldHint}" Margin="0"/>
+        </Border>
+        <DockPanel Grid.Row="3" Margin="15,0">
+          <Button x:Name="SettingsTestButton" DockPanel.Dock="Left" Content="检测 DSH" Style="{StaticResource SoftButton}"
+                  Background="White" Height="34" MinWidth="88" AutomationProperties.AutomationId="SettingsTestButton"/>
+          <Button x:Name="SettingsSaveButton" DockPanel.Dock="Right" Content="保存" Style="{StaticResource PrimaryButton}"
+                  Height="34" MinWidth="82" AutomationProperties.AutomationId="SettingsSaveButton" IsDefault="True"/>
+          <Button x:Name="SettingsCancelButton" Content="取消" Style="{StaticResource ChatButton}" Margin="0,0,10,0"
+                  Height="34" MinWidth="64" HorizontalAlignment="Right"/>
+        </DockPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

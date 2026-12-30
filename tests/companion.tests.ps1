@@ -38,6 +38,15 @@ try {
     $b = [Windows.Markup.XamlReader]::Parse($script:ChatXaml)
     $w = [Windows.Markup.XamlReader]::Parse($script:ChatSettingsXaml)
     Assert-Fish ($b.FindName('FileStrip') -and $w.FindName('UseDsh')) 'WPF controls'
+    $script:chatSettingsWindow = $w
+    $w.FindName('UseDsh').IsChecked = $false
+    Update-FishSettings
+    Assert-Fish ($w.FindName('ComputerPanel').Visibility -eq 'Collapsed' -and $w.FindName('ApiPanel').Visibility -eq 'Visible') 'API form hides computer controls'
+    $w.FindName('UseDsh').IsChecked = $true
+    Update-FishSettings
+    Assert-Fish ($w.FindName('ComputerPanel').Visibility -eq 'Visible' -and $w.FindName('MemoryPanel').Visibility -eq 'Visible') 'DSH form shows memory and permission'
+    Assert-Fish ($w.FindName('SettingsSaveButton').Background.Color -eq $b.FindName('ChatSendButton').Background.Color) 'settings and chat use the same primary button color'
+    $script:chatSettingsWindow = $null
     $selfCorrection = '["来，把头靠过来，咕噜。","先歇两分钟吧。"]' + [Environment]::NewLine +
         '第二条我说错了，像在指挥你。改一下：' + '["来，把头靠过来，咕噜。","先歇两分钟吧。"]'
     $fixed = @(ConvertTo-ChatReplyMessages $selfCorrection)
@@ -64,8 +73,46 @@ try {
     Assert-Fish ($settings.Provider -eq 'dsh') 'new settings use DSH'
     [IO.File]::WriteAllText($script:ChatSettingsPath,'{"version":1,"model":"old-model"}')
     Assert-Fish ((Read-ChatSettings).Provider -eq 'api') 'existing API settings retained'
-    Save-ChatSettingsToDisk $settings
+    Assert-Fish ((Read-ChatSettings).PetName -eq '大肥鱼' -and (Resolve-ChatPetName '  ') -eq '大肥鱼') 'legacy and empty names use the default'
+    Assert-Fish (-not (Resolve-ChatPetName ('鲸' * 17)) -and -not (Resolve-ChatPetName "A`nB")) 'reject long and multiline names'
+    $script:chatSettings = $settings
+    $script:chatSettingsWindow = $w
+    $script:chatSettingsPersonaBox = $w.FindName('SettingsPersonaBox')
+    $script:chatSettingsPersonaBox.Text = Get-ChatPersona
+    $script:chatSettingsPersonaBox.Tag = $script:chatSettingsPersonaBox.Text
+    [IO.File]::WriteAllText($script:ChatPersonaPath, '本鱼叫{{petName}}')
+    $w.FindName('PetNameBox').Text = '  小鲸  '
+    [void]$script:chatHistory.Add('旧消息')
+    Save-ChatSettingsFromForm
+    $script:chatSettingsWindow = $null
+    $script:chatSettings = Read-ChatSettings
+    $settings = $script:chatSettings
+    Assert-Fish ((Get-ChatPetName) -eq '小鲸' -and $script:chatHistory.Contains('旧消息')) 'rename from settings persists without clearing chat'
+    function Get-ChatProjectContext { return 'test' }
+    Assert-Fish ((New-ChatSystemPrompt -Companion) -match '本鱼叫小鲸' -and (New-ChatSystemPrompt) -match '当前名字是 "小鲸"') 'DSH and API prompts use the current name'
+    Assert-Fish ((Get-ChatPersona) -ceq '本鱼叫{{petName}}') 'name-only change preserves custom persona on disk'
     Assert-Fish ((Read-ChatSettings).Provider -eq 'dsh') 'provider round trip'
+    Assert-Fish (-not (Read-ChatSettings).ComputerEnabled) 'computer access defaults off'
+    $settings.ComputerEnabled = $true
+    Save-ChatSettingsToDisk $settings
+    Assert-Fish ((Read-ChatSettings).ComputerEnabled) 'DSH computer setting persists across restart'
+    [IO.File]::WriteAllText($script:ChatSettingsPath,'{"version":4,"provider":"dsh","computerEnabled":true}')
+    Assert-Fish ((Read-ChatSettings).ComputerEnabled -and -not (Read-ChatSettings).AutoRunCommands) 'legacy computer access does not grant automatic execution'
+    [IO.File]::WriteAllText($script:ChatSettingsPath,'{"provider":"dsh","computerEnabled":true,"autoRunCommands":"true"}')
+    Assert-Fish (-not (Read-ChatSettings).AutoRunCommands) 'malformed automatic preference ignored'
+    $settings.AutoRunCommands = $true
+    Save-ChatSettingsToDisk $settings
+    Assert-Fish ((Read-ChatSettings).AutoRunCommands) 'explicit automatic preference persists across restart'
+    $settings.ComputerEnabled = $false
+    Save-ChatSettingsToDisk $settings
+    Assert-Fish (-not (Read-ChatSettings).AutoRunCommands) 'disabling computer access clears automatic preference'
+    $settings.ComputerEnabled = $true
+    $settings.Provider = 'api'
+    Save-ChatSettingsToDisk $settings
+    Assert-Fish (-not (Read-ChatSettings).AutoRunCommands) 'API cannot retain automatic execution'
+    Assert-Fish (-not (Read-ChatSettings).ComputerEnabled) 'switching to API clears computer access'
+    [IO.File]::WriteAllText($script:ChatSettingsPath,'{"provider":"dsh","computerEnabled":"true"}')
+    Assert-Fish (-not (Read-ChatSettings).ComputerEnabled) 'invalid permission values ignored'
     $ev = Read-FishEvents (@('{"type":"session","sessionId":"session-a"}','{"type":"thinking","text":"hidden"}','{"type":"final","text":"你好"}') -join [Environment]::NewLine)
     Assert-Fish ($ev.Session -eq 'session-a' -and $ev.Text -eq '你好') 'only final is displayed'
     Assert-Fish ((Read-FishEvents '{"type":"error","message":"session \"session-a\" does not exist"}').Missing) 'missing session'
@@ -80,6 +127,7 @@ try {
         Update-FishMemory $m $ev.Session '我不喜欢西瓜，我喜欢橙子，我喜欢密码123456'
         $m = Read-FishMemory
         Assert-Fish ($m.Name -eq '小蓝' -and $m.Style -and $m.Mood -eq '累' -and $m.Turns -eq 2 -and $m.Likes.Count -eq 2 -and $m.Likes -contains '不喜欢西瓜') 'encrypted profile updates and corrections'
+        Assert-Fish ($m.Name -eq '小蓝' -and (Get-ChatPetName) -eq '小鲸') 'profile and pet names are independent'
         $m.MoodAt = 1
         Assert-Fish ((Format-FishProfile $m) -notmatch '最近提到') 'mood expires'
     } finally { $lock.Dispose() }

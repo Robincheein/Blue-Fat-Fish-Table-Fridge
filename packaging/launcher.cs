@@ -12,16 +12,16 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("大肥鱼桌宠")]
 [assembly: AssemblyCompany("Blue Fat Fish Table Fridge")]
 [assembly: AssemblyCopyright("Fan project. Character artwork belongs to the original authors.")]
-[assembly: AssemblyVersion("1.4.1.0")]
-[assembly: AssemblyFileVersion("1.4.1.0")]
-[assembly: AssemblyInformationalVersion("1.4.1")]
+[assembly: AssemblyVersion("1.5.8.0")]
+[assembly: AssemblyFileVersion("1.5.8.0")]
+[assembly: AssemblyInformationalVersion("1.5.8")]
 
 namespace DafeiyuPetLauncher
 {
     internal static class Program
     {
         private const string AppName = "大肥鱼桌宠";
-        private const string AppVersion = "1.4.1";
+        private const string AppVersion = "1.5.8";
         private const string PayloadResource = "payload.zip";
         private const string VersionResource = "payload.version";
 

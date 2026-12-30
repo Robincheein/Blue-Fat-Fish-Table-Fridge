@@ -6,7 +6,7 @@
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 $packaging = Join-Path $root 'packaging'
-$version = '1.4.1'
+$version = '1.5.8'
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $icon = Join-Path $packaging 'app.ico'
 $launcherSource = Join-Path $packaging 'launcher.cs'
@@ -51,10 +51,14 @@ try {
         'chat.ps1',
         'float-chat.ps1',
         'companion.ps1',
+        'computer.ps1',
         'pet-chat.yml',
+        'animation.ps1',
         'edge.ps1',
         'dsh-status.ps1',
         'chat-bubble.xaml',
+        'chat-theme.xaml',
+        'chat-settings.xaml',
         'persona.md',
         'claude-status.ps1',
         'install-claude-hooks.ps1',
@@ -111,13 +115,17 @@ try {
 
 右键桌宠
 --------
-- 和大肥鱼聊天：贴边也能聊天。点击「记录」展开本次对话，「气泡」切回小输入条
+- 在「设置 → 桌宠名字」中改名并保存，最多 16 个字。留空保存可恢复「大肥鱼」。
+- 右键选择「和大肥鱼聊天」，菜单随名字变化。贴边也能聊天。点击「记录」展开本次对话，点顶部气泡图标切回小输入条
 - 设置…：切换 DSH / API，编辑人设，查看和清除陪伴画像
 - 启动 DSH / 摸头 / 睡觉 / 退出
 - 贴在屏幕左右边缘时，思考/工作和聊天请求也会冒和平时一样的像素气泡
 
 聊天设置
 --------
+在设置中选用本机 DSH，开启「允许桌宠操作电脑」并保存。默认关闭，重启后保留选择。PowerShell 命令默认逐条确认，每轮最多 4 步。
+可在设置中开启「自动执行并继续」。命令会在 3 秒后自动执行并回传结果，倒计时期间点「停下」可取消。命令可改删文件或联网。
+「执行并继续」将最多 3000 字输出发回同一 DSH 会话并保留，继续回答。敏感内容请先关闭自动执行，再选「仅本机执行」。
 首次使用默认复用本机 DSH 登录与会话，需要安装支持 headless --json 的 DSH。
 拖入文本附件或点「＋ 文件」，发送时内容会交给当前模型，DSH 会保留会话。
 向左或向右拖出半身，或将鼠标拖到边缘再松手。靠近呆毛时会偷偷探头，轻点只在原地醒来。向内拖动或右键选「回到桌面」即可出来。
@@ -135,7 +143,7 @@ API 模式的对话内容会发送到你配置的 API，大肥鱼在聊天里只
 
 字体
 ----
-聊天气泡使用 ZCOOL KuaiLe，SIL Open Font License 1.1。
+聊天标题使用 ZCOOL KuaiLe，SIL Open Font License 1.1。
 许可文本在 assets\fonts\OFL.txt。
 
 角色与美术版权归原作者；本项目是非官方粉丝作品。

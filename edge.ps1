@@ -14,6 +14,8 @@ $edgeHit.Visibility = 'Collapsed'
 [void]$petLayer.Children.Add($edgeHit)
 $edgeZ = New-Object Windows.Controls.TextBlock
 $edgeZ.Text = 'Zᶻᶻ'
+$script:edgeZShift = [Windows.Media.TranslateTransform]::new()
+$edgeZ.RenderTransform = $script:edgeZShift
 $edgeZ.FontFamily = 'Consolas'
 $edgeZ.FontWeight = 'Bold'
 $edgeZ.Foreground = [Windows.Media.Brushes]::LightSkyBlue
@@ -155,6 +157,7 @@ function Exit-EdgeDock {
 
 function Start-EdgeTurn {
     param([string]$Direction)
+    if ($script:motionTimer) { $script:motionTimer.Interval = [TimeSpan]::FromMilliseconds(12) }
     $script:edgeTurn = $Direction
     $script:turnAt = $script:sw.ElapsedMilliseconds
     $script:turnX = $script:edgeShift.X
@@ -246,13 +249,16 @@ function Set-EdgeEyes {
     param([int]$Index)
     # The whale's idle cycle includes matching open, half-open and closed poses.
     if ($script:skin -ne 'whale' -or $script:animKey -ne 'idle' -or $script:frames.Count -le $Index) { return }
-    $script:frame = $Index
-    $img.Source = $script:frames[$Index].Img
+    if ($script:frame -ne $Index) {
+        $script:frame = $Index
+        $img.Source = Get-PetFrameBitmap $script:frames[$Index]
+    }
     $script:deadline = $script:sw.ElapsedMilliseconds + 400
 }
 
 function Wake-EdgePet {
     param([long]$Now, [switch]$Click)
+    if ($script:motionTimer) { $script:motionTimer.Interval = [TimeSpan]::FromMilliseconds(12) }
     $script:manualSleep = $false
     $script:lastInput = $Now
     if ($null -ne $script:edgeRiseAt -or $script:edgeTurn) { return }
@@ -325,10 +331,10 @@ function Update-EdgeDock {
         Set-Animation 'idle-look' $false 'idle'
     }
     $left = $script:edgeLookUntil - $Now
-    $peek = (Get-EdgeEase ((4200 - $left) / 480.0)) * (Get-EdgeEase ($left / 620.0))
+    $peek = if ($left -gt 0) { (Get-EdgeEase ((4200 - $left) / 480.0)) * (Get-EdgeEase ($left / 620.0)) } else { 0.0 }
     $angle = 74 - 5 * $peek
     $offset = -0.374 + 0.132 * $peek
-    $lift = 0.014 * $peek * [math]::Sin($left / 530.0)
+    $lift = if ($peek) { 0.014 * $peek * [math]::Sin($left / 530.0) } else { 0.0 }
     if ($script:manualSleep -or $Now - $script:lastInput -ge 180000) {
         if ($null -eq $script:edgeSleepAt) {
             $script:edgeSleepAt = $Now
@@ -338,7 +344,7 @@ function Update-EdgeDock {
             $script:edgeCuriousAt = $null
         }
         $elapsed = $Now - $script:edgeSleepAt
-        $t = Get-EdgeEase ($elapsed / 1050.0)
+        $t = if ($elapsed -ge 1050) { 1.0 } else { Get-EdgeEase ($elapsed / 1050.0) }
         $tip = if ($script:skin -eq 'whale') { -0.732 } else { -0.84 }
         $tip += 0.008 * [math]::Sin($Now / 730.0)
         if ($t -ge 1) {
@@ -351,17 +357,22 @@ function Update-EdgeDock {
                 Update-SleepyPeek ($Now - $script:edgeCuriousAt) $tip
                 return
             }
-            Set-EdgeEyes 6
+            if ($script:frame -ne 6) { Set-EdgeEyes 6 }
+            $script:deadline = $Now + 400
         }
         $offset += ($tip - $offset) * $t
         $angle += (90 - $angle) * $t
         $lift *= (1 - $t)
         $z = (($Now - $script:edgeZStart) % 6800) / 3000.0
-        $edgeZ.Visibility = 'Visible'
-        $edgeZ.Opacity = if ($z -gt 0 -and $z -lt 1) { [math]::Sin($z * [math]::PI) } else { 0 }
-        $dx = $win.Width * (0.09 + 0.07 * $z)
-        $dy = $win.Height * (0.24 - 0.15 * $z)
-        $edgeZ.Margin = if ($script:edgeSide -eq 'Right') { [Windows.Thickness]::new(0,$dy,$dx,0) } else { [Windows.Thickness]::new($dx,$dy,0,0) }
+        # Changing Margin on every tick re-measures the whole transparent window.
+        if ($z -gt 0 -and $z -lt 1) {
+            $edgeZ.Visibility = 'Visible'
+            $edgeZ.Opacity = [math]::Sin($z * [math]::PI)
+            $script:edgeZShift.X = $script:edgeSign * $win.Width * (0.09 + 0.07 * $z)
+            $script:edgeZShift.Y = $win.Height * (0.24 - 0.15 * $z)
+        } elseif ($edgeZ.Opacity -ne 0) {
+            $edgeZ.Opacity = 0
+        }
     } else {
         $script:edgeSleepAt = $null
         $edgeZ.Visibility = 'Collapsed'

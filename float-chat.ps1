@@ -22,6 +22,8 @@ function Connect-FloatChat {
         Set-ChatView (-not $script:chatExpanded)
         [void]$script:chatInput.Focus()
     })
+    $Bubble.FindName('BackToFloat').Add_Click({ Set-ChatView $false; [void]$script:chatInput.Focus() })
+    $Bubble.FindName('CloseHistory').Add_Click({ Hide-ChatBubble })
     $Bubble.FindName('ChatComposer').Add_SizeChanged({
         if ($script:chatBubbleOpen) { Update-ChatBubblePosition }
     })
@@ -29,8 +31,25 @@ function Connect-FloatChat {
     Set-ChatView $false
 }
 
+function Update-ChatComposerSize {
+    if (-not $script:chatBubbleOpen) { return }
+    # A newly visible child may still have its previous DesiredSize on this dispatcher tick.
+    $composer = $script:chatBubble.FindName('ChatComposer')
+    $composer.Child.InvalidateMeasure()
+    $composer.InvalidateMeasure()
+    Update-ChatBubblePosition
+}
+
+function Update-ChatSendColor {
+    $send = $script:chatSendButton
+    if (-not $send) { return }
+    if ($script:chatBusy) { $send.Background = New-ChatBrush '#C34C6D' }
+    else { $send.ClearValue([Windows.Controls.Control]::BackgroundProperty) }
+}
+
 function Set-ChatView {
     param([bool]$Expanded)
+    if ($script:chatNewer.Visibility -eq 'Visible') { Show-ChatPage }
     $script:chatExpanded = $Expanded
     $historyVisibility = if ($Expanded) { 'Visible' } else { 'Collapsed' }
     foreach ($name in 'HistoryShadow','ChatBubbleBody','ChatResizeGrip') {
@@ -38,10 +57,14 @@ function Set-ChatView {
     }
     $script:floatScroll.Visibility = if ($Expanded) { 'Collapsed' } else { 'Visible' }
     $script:floatThinking.Visibility = if ($script:chatBusy -and -not $Expanded) { 'Visible' } else { 'Collapsed' }
-    $script:historyToggle.Content = if ($Expanded) { '气泡' } else { '记录' }
-    $script:historyToggle.ToolTip = if ($Expanded) { '切回悬浮气泡' } else { '展开本次聊天记录和设置' }
-    $script:floatStack.Margin = if ($Expanded) { [Windows.Thickness]::new(20,0,20,38) } else { [Windows.Thickness]::new(4) }
+    $script:chatCloseButton.Visibility = $script:historyToggle.Visibility = if ($Expanded) { 'Collapsed' } else { 'Visible' }
+    $script:chatSendButton.Width = if ($Expanded) { 60 } else { 52 }
+    Update-FishComputerIndicator
+    $script:readingHistory = $false
+    $script:chatBubble.FindName('LatestMessage').Visibility = 'Collapsed'
+    $script:floatStack.Margin = if ($Expanded) { [Windows.Thickness]::new(23,0,23,40) } else { [Windows.Thickness]::new(4) }
     $script:floatUntil = $script:sw.ElapsedMilliseconds + $script:floatLingerMs
+    if ($script:chatPollTimer -and $script:chatBubbleOpen -and -not $script:chatExpanded) { $script:chatPollTimer.Start() }
     Update-ChatBubblePosition
     if ($Expanded) { Scroll-ChatToBottom } else { $script:floatScroll.ScrollToEnd() }
 }
@@ -53,38 +76,26 @@ function Clear-FloatReplies {
 }
 
 function Add-FloatReply {
-    param([string]$Text, $SourceText, $Menu, [switch]$Notice, [string]$Role = 'assistant')
+    param([string]$Text, $SourceText, $Menu, [switch]$Notice, [switch]$IsError, [string]$Role = 'assistant')
     if (-not $script:floatReplies) { return }
     while ($script:floatReplies.Children.Count -ge $script:FloatMaxCards) { $script:floatReplies.Children.RemoveAt(0) }
     $isUser = $Role -eq 'user'
     $card = [Windows.Controls.Border]::new()
-    $card.Background = New-ChatBrush $(if ($Notice) { '#FFE1E5' } elseif ($isUser) { '#C9DCFF' } else { '#FFF3DB' })
-    $card.BorderBrush = New-ChatBrush '#243753'
-    $card.BorderThickness = [Windows.Thickness]::new(2)
-    $card.Padding = [Windows.Thickness]::new(13,7,13,8)
+    $style = if ($IsError) { 'Warning' } elseif ($Notice) { 'Notice' } elseif ($isUser) { 'Sent' } else { 'Reply' }
+    $card.Style = $script:chatBubble.FindResource($style)
     $card.Margin = [Windows.Thickness]::new(2,1,2,5)
     $card.MaxWidth = 316
-    if ($isUser) {
-        $card.HorizontalAlignment = [Windows.HorizontalAlignment]::Right
-        $card.CornerRadius = [Windows.CornerRadius]::new(15,15,3,15)
-    } else {
-        $card.HorizontalAlignment = [Windows.HorizontalAlignment]::Left
-        $card.CornerRadius = [Windows.CornerRadius]::new(15,15,15,3)
-    }
     $card.Tag = if ($Notice) { 'notice' } elseif ($isUser) { 'user' } else { 'assistant' }
     if ($Menu) { $card.ContextMenu = $Menu }
     $grid = [Windows.Controls.Grid]::new()
     $card.Child = $grid
     $label = [Windows.Controls.TextBlock]::new()
-    $label.FontSize = 15
     $label.LineHeight = 22
     $label.TextWrapping = 'Wrap'
-    $label.Foreground = New-ChatBrush $(if ($isUser) { '#132038' } else { '#1A2D49' })
     if ($SourceText) {
         # Reserve the complete sentence before the typewriter starts, so the editor stays still.
         $space = [Windows.Controls.TextBlock]::new()
         $space.Text = $Text
-        $space.FontSize = $label.FontSize
         $space.LineHeight = $label.LineHeight
         $space.TextWrapping = 'Wrap'
         $space.Visibility = 'Hidden'
@@ -98,6 +109,7 @@ function Add-FloatReply {
     [void]$script:floatReplies.Children.Add($card)
     $script:floatScroll.Opacity = 1
     $script:floatUntil = $script:sw.ElapsedMilliseconds + $script:floatLingerMs
+    if ($script:chatPollTimer -and $script:chatBubbleOpen -and -not $script:chatExpanded) { $script:chatPollTimer.Start() }
     if (-not $script:chatExpanded) {
         $oldHeight = $script:floatScroll.ActualHeight
         Update-ChatBubblePosition
@@ -156,7 +168,7 @@ function Get-ChatBubblePlacement {
     $h = [math]::Ceiling($script:floatStack.DesiredSize.Height)
     if ($script:chatExpanded) {
         $script:chatBubble.FindName('ComposerSpace').Height = [Windows.GridLength]::new([math]::Max(60.0, $h - 14))
-        $h = [double]$script:chatUserHeight
+        $h = [math]::Max([double]$script:chatUserHeight, $h + 130)
     }
     $h = [math]::Min($h, $work.Height - 2 * $margin)
     $above = $base.Top - $h + 24
